@@ -1,0 +1,3859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>WYVERNFALL — Hunt of the Obsidian Tide</title>
+<style>
+  :root {
+    --gold: #f0b95b;
+    --gold-bright: #ffe19c;
+    --ember: #ff622e;
+    --crimson: #e03e36;
+    --emerald: #44d492;
+    --cyan: #5ce1e6;
+    --panel: rgba(14, 15, 20, 0.56);
+    --border: rgba(240, 185, 91, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0d0c11; color: #f6efe2;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  /* Subtle cinematic vignette */
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(ellipse at center, transparent 54%, rgba(6, 5, 10, 0.55) 100%);
+  }
+  #hit-flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(255, 85, 40, 0.08) 30%, rgba(210, 30, 20, 0.45) 100%);
+    transition: opacity 0.08s ease-out;
+  }
+  #evade-flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(92, 225, 230, 0.28) 100%);
+    transition: opacity 0.12s ease-out;
+  }
+
+  /* Damage numbers layer */
+  #dmg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+  .dmg-num {
+    position: absolute; font-weight: 800; letter-spacing: 0.02em;
+    transform: translate(-50%, -50%); white-space: nowrap;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9), 0 0 2px #000;
+    animation: dmgFloat 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    font-variant-numeric: tabular-nums;
+  }
+  .dmg-normal { color: #f6efe2; font-size: 20px; }
+  .dmg-weak { color: #ffb347; font-size: 26px; text-shadow: 0 0 14px rgba(255, 140, 40, 0.75), 0 2px 8px #000; }
+  .dmg-crit { color: #ffe57f; font-size: 34px; text-shadow: 0 0 20px rgba(255, 110, 20, 0.95), 0 2px 10px #000; }
+  .dmg-tackle { color: #7df2ff; font-size: 22px; text-shadow: 0 0 14px rgba(60, 220, 255, 0.8), 0 2px 8px #000; }
+  .dmg-hunter { color: #ff6b6b; font-size: 21px; }
+  .dmg-heal { color: #67f0a6; font-size: 21px; text-shadow: 0 0 12px rgba(68, 212, 146, 0.8); }
+  @keyframes dmgFloat {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.65); }
+    14% { opacity: 1; transform: translate(-50%, -62%) scale(1.18); }
+    35% { opacity: 1; transform: translate(-50%, -78%) scale(1.0); }
+    100% { opacity: 0; transform: translate(-50%, -132%) scale(0.88); }
+  }
+
+  /* TITLE OVERLAY */
+  #title-overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 6vh 24px 5vh;
+    background: linear-gradient(180deg, rgba(10, 10, 16, 0.42) 0%, rgba(10, 10, 16, 0.08) 45%, rgba(10, 10, 16, 0.62) 100%);
+    transition: opacity 0.65s ease, visibility 0.65s ease;
+  }
+  #title-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .title-header { text-align: center; margin-top: 2vh; }
+  .title-kicker {
+    font-size: 11px; letter-spacing: 0.46em; text-transform: uppercase;
+    color: var(--gold-bright); opacity: 0.9; margin-bottom: 10px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+  }
+  .title-main {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(44px, 7vw, 86px); font-weight: 700; letter-spacing: 0.16em;
+    color: #fff6e3; line-height: 1;
+    text-shadow: 0 6px 34px rgba(255, 130, 40, 0.35), 0 4px 16px rgba(0,0,0,0.92);
+  }
+  .title-divider {
+    width: 240px; height: 1px; margin: 14px auto;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+  .title-sub {
+    font-size: clamp(12px, 1.5vw, 15px); letter-spacing: 0.32em; text-transform: uppercase;
+    color: rgba(245, 224, 186, 0.88);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+  }
+  .title-bottom { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  #btn-start {
+    pointer-events: auto; cursor: pointer;
+    padding: 15px 48px; border-radius: 999px;
+    border: 1px solid rgba(255, 214, 130, 0.72);
+    background: linear-gradient(135deg, rgba(215, 102, 34, 0.78), rgba(145, 42, 24, 0.82));
+    color: #fff6e2; font-size: 14px; font-weight: 700; letter-spacing: 0.28em; text-transform: uppercase;
+    box-shadow: 0 10px 36px rgba(255, 95, 30, 0.36), inset 0 1px 0 rgba(255, 240, 200, 0.45);
+    backdrop-filter: blur(8px);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  }
+  #btn-start:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 14px 44px rgba(255, 115, 35, 0.55); filter: brightness(1.1); }
+  #btn-start:active { transform: translateY(0) scale(0.99); }
+  .key-strip {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px;
+    font-size: 11px; letter-spacing: 0.08em; color: rgba(242, 234, 218, 0.8);
+    text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+  }
+  .key-strip kbd {
+    display: inline-block; padding: 2px 7px; margin-right: 4px;
+    border-radius: 4px; border: 1px solid rgba(255, 224, 160, 0.34);
+    background: rgba(15, 15, 22, 0.65); color: var(--gold-bright);
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px;
+  }
+
+  /* IN-GAME HUD */
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    opacity: 0; transition: opacity 0.5s ease;
+  }
+  #hud.visible { opacity: 1; }
+
+  /* Hunter status top-left */
+  #hunter-hud {
+    position: absolute; top: 18px; left: 20px; width: min(230px, 42vw);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .bar-label {
+    display: flex; justify-content: space-between; font-size: 10px;
+    letter-spacing: 0.2em; text-transform: uppercase; color: rgba(255, 240, 210, 0.82);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  }
+  .bar-shell {
+    position: relative; height: 12px; border-radius: 2px; overflow: hidden;
+    background: rgba(8, 8, 12, 0.68);
+    border: 1px solid rgba(240, 185, 91, 0.36);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    transform: skewX(-12deg);
+  }
+  .bar-shell.thin { height: 7px; }
+  .bar-trail {
+    position: absolute; inset: 0 auto 0 0; width: 100%;
+    background: rgba(255, 232, 178, 0.82);
+    transition: width 0.35s ease-out;
+  }
+  .bar-fill {
+    position: absolute; inset: 0 auto 0 0; width: 100%;
+    transition: width 0.08s linear;
+  }
+  #hp-fill { background: linear-gradient(90deg, #2cb67d 0%, #5ce09e 68%, #98f5c4 100%); }
+  #hp-fill.low { background: linear-gradient(90deg, #c92a2a 0%, #ff5a36 100%); }
+  #st-fill { background: linear-gradient(90deg, #d8902a 0%, #f7cb67 100%); }
+
+  #hunter-meta {
+    display: flex; align-items: center; gap: 10px; margin-top: 3px;
+  }
+  .potion-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid rgba(68, 212, 146, 0.42);
+    font-size: 11px; font-weight: 700; color: #aef7d2;
+    backdrop-filter: blur(6px);
+  }
+  .potion-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--emerald); box-shadow: 0 0 8px var(--emerald);
+  }
+  .potion-badge.empty { opacity: 0.4; border-color: rgba(255,255,255,0.2); }
+  .potion-badge.empty .potion-dot { background: #666; box-shadow: none; }
+
+  #charge-pips { display: flex; gap: 6px; align-items: center; opacity: 0; transition: opacity 0.15s ease; }
+  #charge-pips.active { opacity: 1; }
+  .cpip {
+    width: 18px; height: 6px; border-radius: 2px; transform: skewX(-16deg);
+    background: rgba(255,255,255,0.16); border: 1px solid rgba(255, 220, 140, 0.4);
+  }
+  .cpip.c1 { background: #ffae42; box-shadow: 0 0 10px #ffae42; }
+  .cpip.c2 { background: #ff622e; box-shadow: 0 0 12px #ff622e; }
+  .cpip.c3 { background: #fff0a6; box-shadow: 0 0 16px #ffae34; }
+
+  /* Boss Bar bottom-center (cinematic Souls/MH layout, never overlaps top HUD or wyvern sky!) */
+  #boss-hud {
+    position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%);
+    width: min(560px, 72vw);
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+  }
+  #boss-name-row {
+    width: 100%; display: flex; justify-content: space-between; align-items: baseline;
+  }
+  #boss-name {
+    font-family: Georgia, serif; font-size: 16px; letter-spacing: 0.18em; font-weight: 700;
+    color: #fff2d6; text-shadow: 0 2px 10px rgba(0,0,0,0.92);
+  }
+  #boss-state {
+    font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; font-weight: 700;
+    color: #ffbd69; text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+  }
+  #boss-state.enraged { color: #ff6338; text-shadow: 0 0 12px rgba(255, 90, 30, 0.85); }
+  #boss-bar-shell {
+    position: relative; width: 100%; height: 11px; border-radius: 2px; overflow: hidden;
+    background: rgba(10, 8, 12, 0.72);
+    border: 1px solid rgba(255, 185, 90, 0.45);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.55);
+  }
+  #boss-hp-trail {
+    position: absolute; inset: 0 auto 0 0; width: 100%;
+    background: rgba(255, 210, 140, 0.82); transition: width 0.45s ease-out;
+  }
+  #boss-hp-fill {
+    position: absolute; inset: 0 auto 0 0; width: 100%;
+    background: linear-gradient(90deg, #8e1c1c 0%, #d93f2b 58%, #ff8234 100%);
+    transition: width 0.08s linear;
+  }
+  #boss-hp-fill.enraged {
+    background: linear-gradient(90deg, #c9182b 0%, #ff512f 55%, #ffc837 100%);
+    box-shadow: 0 0 18px rgba(255, 95, 35, 0.8);
+  }
+  #boss-parts {
+    display: flex; gap: 10px; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .part-tag {
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(12, 12, 16, 0.56);
+    border: 1px solid rgba(240, 185, 91, 0.25);
+    color: rgba(245, 232, 204, 0.76);
+  }
+  .part-tag.broken {
+    border-color: rgba(255, 125, 45, 0.65);
+    color: #ffae62; text-decoration: line-through;
+    background: rgba(90, 28, 12, 0.52);
+  }
+
+  /* Event toast upper-center */
+  #event-toast {
+    position: absolute; top: 72px; left: 50%; transform: translateX(-50%);
+    font-family: Georgia, serif; font-size: 18px; letter-spacing: 0.24em; font-weight: 700;
+    text-transform: uppercase; color: var(--gold-bright);
+    text-shadow: 0 0 20px rgba(255, 130, 35, 0.85), 0 3px 10px #000;
+    opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+    white-space: nowrap;
+  }
+  #event-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Lock-on indicator */
+  #lock-reticle {
+    position: fixed; width: 30px; height: 30px; pointer-events: none; z-index: 4;
+    transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.15s ease;
+  }
+  #lock-reticle.active { opacity: 0.9; }
+  #lock-reticle::before, #lock-reticle::after {
+    content: ""; position: absolute; inset: 0;
+    border: 2px solid rgba(255, 210, 110, 0.9);
+    transform: rotate(45deg);
+    box-shadow: 0 0 12px rgba(255, 165, 50, 0.65);
+  }
+  #lock-reticle::after { inset: 8px; border-color: #fff3c9; }
+
+  /* Bottom-right minimal hints */
+  #hud-hints {
+    position: absolute; bottom: 14px; right: 20px;
+    font-size: 9.5px; letter-spacing: 0.08em; color: rgba(245, 236, 220, 0.65);
+    text-align: right; line-height: 1.5;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+  }
+  @media (max-width: 780px) {
+    #hud-hints { display: none; }
+  }
+  #hud-hints kbd {
+    padding: 1px 5px; border-radius: 3px;
+    border: 1px solid rgba(255, 220, 150, 0.28);
+    background: rgba(12, 12, 18, 0.55); color: var(--gold-bright);
+    font-family: ui-monospace, monospace; font-size: 9px;
+  }
+  #hunt-timer {
+    position: absolute; bottom: 20px; left: 24px;
+    font-family: ui-monospace, monospace; font-size: 13px; letter-spacing: 0.14em;
+    color: rgba(245, 232, 200, 0.78); text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+  }
+
+  /* Top-right FX toggle & panel (accessible even on title) */
+  #fx-bar {
+    position: fixed; top: 18px; right: 20px; z-index: 20;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .pill-btn {
+    pointer-events: auto; cursor: pointer;
+    padding: 6px 12px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--border);
+    color: #f6ead4; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    backdrop-filter: blur(8px);
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .pill-btn:hover { background: rgba(40, 32, 24, 0.75); border-color: rgba(255, 208, 120, 0.6); }
+
+  #fx-drawer {
+    position: fixed; top: 56px; right: 20px; z-index: 20; width: 256px;
+    padding: 14px 16px; border-radius: 12px;
+    background: rgba(12, 13, 18, 0.82);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+    display: none; flex-direction: column; gap: 9px;
+    font-size: 11px; color: #f0e6d2;
+  }
+  #fx-drawer.open { display: flex; }
+  .fx-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold);
+    padding-bottom: 6px; border-bottom: 1px solid rgba(240, 185, 91, 0.18);
+  }
+  .fx-row {
+    display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; gap: 8px; padding: 2px 0;
+  }
+  .fx-row input { accent-color: var(--gold); cursor: pointer; }
+  .fx-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+  .fx-preset {
+    cursor: pointer; padding: 5px 0; border-radius: 6px; text-align: center;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+    color: #efe4cf; font-size: 10px; letter-spacing: 0.1em;
+  }
+  .fx-preset.active { background: rgba(240, 185, 91, 0.24); border-color: var(--gold); color: var(--gold-bright); }
+  .fx-note { font-size: 9.5px; color: rgba(235, 222, 198, 0.6); line-height: 1.45; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 7px; }
+
+  /* END SCREEN */
+  #end-overlay {
+    position: fixed; inset: 0; z-index: 15;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px;
+    background: rgba(8, 8, 12, 0.64); backdrop-filter: blur(6px);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
+  }
+  #end-overlay.visible { opacity: 1; visibility: visible; pointer-events: auto; }
+  #end-title {
+    font-family: Georgia, serif; font-size: clamp(36px, 5vw, 64px);
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--gold-bright); text-shadow: 0 0 28px rgba(255, 130, 35, 0.6);
+  }
+  #end-title.defeat { color: #ff7c6e; text-shadow: 0 0 28px rgba(220, 40, 30, 0.65); }
+  #end-stats {
+    display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 10px 26px;
+    padding: 18px 28px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    font-size: 13px; letter-spacing: 0.08em;
+  }
+  .stat-item { display: flex; justify-content: space-between; gap: 16px; }
+  .stat-item span:first-child { color: rgba(240, 224, 195, 0.68); font-size: 11px; text-transform: uppercase; }
+  .stat-item span:last-child { color: var(--gold-bright); font-weight: 700; font-variant-numeric: tabular-nums; }
+  #btn-restart {
+    cursor: pointer; padding: 13px 40px; border-radius: 999px;
+    border: 1px solid rgba(255, 214, 130, 0.72);
+    background: linear-gradient(135deg, rgba(215, 102, 34, 0.85), rgba(145, 42, 24, 0.88));
+    color: #fff6e2; font-size: 13px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase;
+    box-shadow: 0 10px 30px rgba(255, 95, 30, 0.35);
+  }
+  #btn-restart:hover { filter: brightness(1.12); transform: translateY(-1px); }
+
+  /* Pointer lock resume pill (above boss HUD so zero overlap!) */
+  #click-hint {
+    position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); z-index: 8;
+    padding: 6px 14px; border-radius: 999px; pointer-events: none;
+    background: rgba(12, 12, 18, 0.62); border: 1px solid rgba(240, 185, 91, 0.3);
+    font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 232, 185, 0.8);
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  #click-hint.show { opacity: 1; }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="vignette"></div>
+<div id="hit-flash"></div>
+<div id="evade-flash"></div>
+<div id="lock-reticle"></div>
+<div id="dmg-layer"></div>
+
+<!-- Top-right quick controls -->
+<div id="fx-bar">
+  <button id="btn-mute" class="pill-btn" title="Toggle Audio (M)">SFX ON</button>
+  <button id="btn-fx" class="pill-btn" title="Rendering Pipeline">FX &amp; TECH</button>
+</div>
+<div id="fx-drawer">
+  <div class="fx-head"><span>Render Pipeline</span><span id="fps-readout">-- FPS</span></div>
+  <div class="fx-presets">
+    <button class="fx-preset" data-q="med">MED</button>
+    <button class="fx-preset active" data-q="high">HIGH</button>
+    <button class="fx-preset" data-q="ultra">ULTRA</button>
+  </div>
+  <label class="fx-row"><span>Planar Reflection</span><input type="checkbox" id="opt-reflect" checked /></label>
+  <label class="fx-row"><span>Water Caustics</span><input type="checkbox" id="opt-caustics" checked /></label>
+  <label class="fx-row"><span>Subsurface Scattering</span><input type="checkbox" id="opt-sss" checked /></label>
+  <label class="fx-row"><span>Fresnel Rim Light</span><input type="checkbox" id="opt-fresnel" checked /></label>
+  <label class="fx-row"><span>Volumetric Fog &amp; Rays</span><input type="checkbox" id="opt-volfog" checked /></label>
+  <label class="fx-row"><span>Emissive Bloom</span><input type="checkbox" id="opt-bloom" checked /></label>
+  <label class="fx-row"><span>Soft Dir. Shadows</span><input type="checkbox" id="opt-shadows" checked /></label>
+  <div class="fx-note">
+    Active: Procedural Noise · Normal/Roughness/AO Maps · Vertex &amp; Contact AO · PCF Soft Shadows · SSS · Planar Reflection · Voronoi Caustics · Fresnel Rim · Volumetric Fog · HDR Bloom · ACES Filmic.
+  </div>
+</div>
+
+<!-- Title screen -->
+<div id="title-overlay">
+  <div class="title-header">
+    <div class="title-kicker">Three.js r188 · Sanctuary of the Obsidian Tide</div>
+    <h1 class="title-main">WYVERNFALL</h1>
+    <div class="title-divider"></div>
+    <div class="title-sub">Hunt: Ignivor, Tide-Ash Wyvern</div>
+  </div>
+  <div class="title-bottom">
+    <button id="btn-start">Begin Hunt</button>
+    <div class="key-strip">
+      <span><kbd>WASD</kbd>Move</span>
+      <span><kbd>Shift</kbd>Sprint</span>
+      <span><kbd>LMB / J</kbd>Combo · Hold Charge</span>
+      <span><kbd>RMB / K</kbd>Tackle Cancel</span>
+      <span><kbd>Space</kbd>Dodge (i-frame)</span>
+      <span><kbd>E</kbd>Potion</span>
+      <span><kbd>Q / Tab</kbd>Lock-On</span>
+    </div>
+  </div>
+</div>
+
+<!-- In-game HUD -->
+<div id="hud">
+  <div id="hunter-hud">
+    <div class="bar-label"><span>Hunter</span><span id="hp-text">100 / 100</span></div>
+    <div class="bar-shell">
+      <div id="hp-trail" class="bar-trail"></div>
+      <div id="hp-fill" class="bar-fill"></div>
+    </div>
+    <div class="bar-shell thin">
+      <div id="st-fill" class="bar-fill"></div>
+    </div>
+    <div id="hunter-meta">
+      <div id="potion-badge" class="potion-badge"><span class="potion-dot"></span><span>[E] TONIC × <b id="potion-count">3</b></span></div>
+      <div id="charge-pips">
+        <div class="cpip" id="cpip-1"></div>
+        <div class="cpip" id="cpip-2"></div>
+        <div class="cpip" id="cpip-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="boss-hud">
+    <div id="boss-name-row">
+      <span id="boss-name">IGNIVOR</span>
+      <span id="boss-state">Tide-Ash Wyvern</span>
+    </div>
+    <div id="boss-bar-shell">
+      <div id="boss-hp-trail"></div>
+      <div id="boss-hp-fill"></div>
+    </div>
+    <div id="boss-parts">
+      <span class="part-tag" id="part-horn">Horns</span>
+      <span class="part-tag" id="part-wing">Wings</span>
+      <span class="part-tag" id="part-tail">Tail</span>
+    </div>
+  </div>
+
+  <div id="event-toast"></div>
+  <div id="hunt-timer">00:00</div>
+  <div id="hud-hints">
+    <kbd>LMB</kbd> Slash / Hold Charge &nbsp; <kbd>RMB</kbd> Tackle<br />
+    <kbd>SPACE</kbd> Dodge &nbsp; <kbd>E</kbd> Tonic &nbsp; <kbd>Q</kbd> Lock-On &nbsp; <kbd>M</kbd> Mute
+  </div>
+</div>
+
+<div id="click-hint">Drag mouse or click to aim camera</div>
+
+<!-- Victory / Defeat -->
+<div id="end-overlay">
+  <div id="end-title">Hunt Complete</div>
+  <div id="end-stats">
+    <div class="stat-item"><span>Time</span><span id="st-time">00:00</span></div>
+    <div class="stat-item"><span>Rank</span><span id="st-rank">S</span></div>
+    <div class="stat-item"><span>Max Hit</span><span id="st-maxhit">0</span></div>
+    <div class="stat-item"><span>Parts Broken</span><span id="st-parts">0 / 3</span></div>
+    <div class="stat-item"><span>Perfect Evades</span><span id="st-evades">0</span></div>
+    <div class="stat-item"><span>Damage Taken</span><span id="st-taken">0</span></div>
+  </div>
+  <button id="btn-restart">Hunt Again</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// =============================================================================
+// 1. CONSTANTS & SHARED CONFIGURATION
+// =============================================================================
+const WATER_Y = 0.0;
+const ARENA_RADIUS = 37.5;
+const SUN_DIR = new THREE.Vector3(-0.62, 0.34, -0.71).normalize();
+
+const FX = {
+  reflect: true,
+  caustics: true,
+  sss: true,
+  fresnel: true,
+  volfog: true,
+  bloom: true,
+  shadows: true,
+  quality: 'high',
+};
+
+const sharedUniforms = {
+  uTime: { value: 0 },
+  uSunDir: { value: SUN_DIR.clone() },
+  uSunColor: { value: new THREE.Color(1.0, 0.78, 0.48) },
+  uSkyColor: { value: new THREE.Color(0.32, 0.56, 0.72) },
+  uWaterY: { value: WATER_Y },
+  uCausticsOn: { value: 1.0 },
+  uSSSOn: { value: 1.0 },
+  uFresnelOn: { value: 1.0 },
+  uEnrage: { value: 0.0 },
+  uThroatGlow: { value: 0.0 },
+  uFogColor: { value: new THREE.Color(0x322b38) },
+  uFogDensity: { value: 0.0056 },
+};
+
+// =============================================================================
+// 2. SEEDED PROCEDURAL NOISE (TILEABLE 2D FBM, RIDGED, VORONOI)
+// =============================================================================
+function hash2(ix, iy, period, seed) {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) | 0;
+  n = Math.imul(n, 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+function smoothstep(t) { return t * t * (3 - 2 * t); }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function mix3(c1, c2, t) {
+  return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+}
+function sstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function tileValueNoise(u, v, freq, seed) {
+  const x = u * freq;
+  const y = v * freq;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = smoothstep(x - ix);
+  const fy = smoothstep(y - iy);
+  const a = hash2(ix, iy, freq, seed);
+  const b = hash2(ix + 1, iy, freq, seed);
+  const c = hash2(ix, iy + 1, freq, seed);
+  const d = hash2(ix + 1, iy + 1, freq, seed);
+  return lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+}
+
+function tileFBM(u, v, baseFreq, octaves, seed) {
+  let sum = 0, amp = 0.5, norm = 0, f = baseFreq;
+  for (let i = 0; i < octaves; i++) {
+    sum += tileValueNoise(u, v, f, seed + i * 31) * amp;
+    norm += amp;
+    amp *= 0.5;
+    f *= 2;
+  }
+  return sum / norm;
+}
+
+function tileRidged(u, v, baseFreq, octaves, seed) {
+  let sum = 0, amp = 0.5, norm = 0, f = baseFreq;
+  for (let i = 0; i < octaves; i++) {
+    const n = tileValueNoise(u, v, f, seed + i * 57);
+    const r = 1.0 - Math.abs(n * 2.0 - 1.0);
+    sum += r * r * amp;
+    norm += amp;
+    amp *= 0.5;
+    f *= 2;
+  }
+  return sum / norm;
+}
+
+function tileVoronoi(u, v, freq, seed) {
+  const x = u * freq, y = v * freq;
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let d1 = 9, d2 = 9;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx, cy = iy + dy;
+      const px = cx + hash2(cx, cy, freq, seed) * 0.86 + 0.07;
+      const py = cy + hash2(cx, cy, freq, seed + 19) * 0.86 + 0.07;
+      const d = Math.hypot(x - px, y - py);
+      if (d < d1) { d2 = d1; d1 = d; }
+      else if (d < d2) { d2 = d; }
+    }
+  }
+  return { d1, d2, edge: d2 - d1 };
+}
+
+// Non-periodic fast terrain height noise
+function fbm2D(x, z, octaves = 5) {
+  let sum = 0, amp = 0.5, freq = 1, norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    const ix = Math.floor(x * freq), iz = Math.floor(z * freq);
+    const fx = smoothstep(x * freq - ix), fz = smoothstep(z * freq - iz);
+    const h = (px, pz) => {
+      let n = Math.imul(px, 374761393) + Math.imul(pz, 668265263) + Math.imul(i + 7, 2147483647);
+      n = (n ^ (n >>> 13)) | 0;
+      n = Math.imul(n, 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    };
+    const v = lerp(lerp(h(ix, iz), h(ix + 1, iz), fx), lerp(h(ix, iz + 1), h(ix + 1, iz + 1), fx), fz);
+    sum += v * amp; norm += amp; amp *= 0.5; freq *= 2.02;
+  }
+  return sum / norm;
+}
+
+// =============================================================================
+// 3. PROCEDURAL PBR TEXTURE GENERATOR (ALBEDO + SOBEL NORMAL + ROUGHNESS + AO)
+// =============================================================================
+function buildNormalFromHeight(height, size, strength) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const at = (x, y) => height[((y % size) + size) % size * size + ((x % size) + size) % size];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+      const ml = at(x - 1, y), mr = at(x + 1, y);
+      const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+      const dx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+      const dy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+      let nx = -dx * strength, ny = dy * strength, nz = 1.0;
+      const inv = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= inv; ny *= inv; nz *= inv;
+      const i = (y * size + x) * 4;
+      d[i] = Math.round((nx * 0.5 + 0.5) * 255);
+      d[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function makeCanvasTex(canvas, isColor, repeatX = 1, repeatY = 1) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createPBRSet(size, normalStrength, sampleFn, repeatX = 1, repeatY = 1) {
+  const height = new Float32Array(size * size);
+  const cMap = document.createElement('canvas'); cMap.width = cMap.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const cAO  = document.createElement('canvas'); cAO.width  = cAO.height  = size;
+  const ctxM = cMap.getContext('2d'), ctxR = cRgh.getContext('2d'), ctxA = cAO.getContext('2d');
+  const iM = ctxM.createImageData(size, size);
+  const iR = ctxR.createImageData(size, size);
+  const iA = ctxA.createImageData(size, size);
+  let i = 0, p = 0;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const s = sampleFn(u, v);
+      height[i++] = s.h;
+      iM.data[p] = clamp(Math.round(s.r), 0, 255);
+      iM.data[p + 1] = clamp(Math.round(s.g), 0, 255);
+      iM.data[p + 2] = clamp(Math.round(s.b), 0, 255);
+      iM.data[p + 3] = 255;
+      const rg = clamp(Math.round(s.rough * 255), 0, 255);
+      iR.data[p] = iR.data[p + 1] = iR.data[p + 2] = rg; iR.data[p + 3] = 255;
+      const ao = clamp(Math.round(s.ao * 255), 0, 255);
+      iA.data[p] = iA.data[p + 1] = iA.data[p + 2] = ao; iA.data[p + 3] = 255;
+      p += 4;
+    }
+  }
+  ctxM.putImageData(iM, 0, 0);
+  ctxR.putImageData(iR, 0, 0);
+  ctxA.putImageData(iA, 0, 0);
+  const cNorm = buildNormalFromHeight(height, size, normalStrength);
+  return {
+    map: makeCanvasTex(cMap, true, repeatX, repeatY),
+    normalMap: makeCanvasTex(cNorm, false, repeatX, repeatY),
+    roughnessMap: makeCanvasTex(cRgh, false, repeatX, repeatY),
+    aoMap: makeCanvasTex(cAO, false, repeatX, repeatY),
+  };
+}
+
+function generateTextures() {
+  // 1. Natural striated volcanic basalt & coastal sand (no cobblestone blobs!)
+  const terrainPBR = createPBRSet(256, 2.2, (u, v) => {
+    const n1 = tileFBM(u, v, 4, 4, 11);
+    const n2 = tileFBM(u, v * 0.5, 6, 3, 29);
+    const strata = Math.sin((v * 8.0 + n1 * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+    const grit = tileValueNoise(u, v, 16, 41);
+    const fine = tileValueNoise(u, v, 32, 67);
+    const h = clamp(n1 * 0.42 + strata * 0.24 + grit * 0.22 + fine * 0.12, 0, 1);
+    let col = mix3([58, 53, 52], [116, 98, 82], n1 * 0.72 + strata * 0.28);
+    col = mix3(col, [42, 40, 44], (1 - n2) * 0.34);
+    col = mix3(col, [138, 120, 98], grit * 0.18 * n1);
+    return {
+      r: col[0], g: col[1], b: col[2], h,
+      rough: lerp(0.95, 0.72, strata * 0.35 + (1 - grit) * 0.25),
+      ao: lerp(0.58, 1.0, n1 * 0.55 + strata * 0.25 + fine * 0.2),
+    };
+  }, 22, 22);
+
+  // 2. Ancient carved ruin basalt with moss crevices
+  const ruinPBR = createPBRSet(256, 4.4, (u, v) => {
+    const rows = 4, cols = 2;
+    const ry = v * rows;
+    const rowIdx = Math.floor(ry);
+    const rx = u * cols + (rowIdx % 2) * 0.5;
+    const bx = rx - Math.floor(rx), by = ry - Math.floor(ry);
+    const seamX = Math.min(bx, 1 - bx);
+    const seamY = Math.min(by, 1 - by);
+    const joint = sstep(0.015, 0.06, Math.min(seamX * 1.4, seamY));
+    const n1 = tileFBM(u, v, 6, 4, 71);
+    const n2 = tileRidged(u, v, 12, 3, 93);
+    const mossMask = clamp((1 - joint) * 0.75 + sstep(0.55, 0.85, n1) * 0.55, 0, 1);
+    let col = mix3([74, 70, 68], [134, 124, 108], n1 * 0.8 + n2 * 0.2);
+    col = mix3(col, [58, 86, 48], mossMask * 0.72);
+    col = mix3([26, 26, 28], col, 0.35 + joint * 0.65);
+    return {
+      r: col[0], g: col[1], b: col[2],
+      h: joint * (0.65 + n1 * 0.25 + n2 * 0.1),
+      rough: lerp(0.96, 0.58, joint * (1 - mossMask) * 0.75),
+      ao: lerp(0.32, 1.0, joint * 0.8 + n1 * 0.2),
+    };
+  }, 1, 2);
+
+  // 3. Fine armored obsidian dragon scales + thin molten magma fissures
+  const scaleSize = 256;
+  const scalePBR = createPBRSet(scaleSize, 3.8, (u, v) => {
+    const vScale = v * 20;
+    const row = Math.floor(vScale);
+    const uScale = u * 16 + (row % 2) * 0.5;
+    const fu = uScale - Math.floor(uScale);
+    const fv = vScale - Math.floor(vScale);
+    const dx = (fu - 0.5) * 2.0;
+    const dy = (fv - 0.15) * 1.1;
+    const ridge = clamp(1.0 - Math.pow(Math.hypot(dx, dy), 1.65), 0, 1);
+    const n = tileFBM(u, v, 8, 3, 131);
+    const col = mix3([22, 23, 29], [64, 52, 50], ridge * 0.68 + n * 0.32);
+    const sheen = sstep(0.55, 0.96, ridge) * 0.26;
+    return {
+      r: col[0] + sheen * 36,
+      g: col[1] + sheen * 22,
+      b: col[2] + sheen * 16,
+      h: ridge * 0.78 + n * 0.22,
+      rough: lerp(0.76, 0.26, ridge * 0.82 + n * 0.18),
+      ao: lerp(0.38, 1.0, ridge * 0.75 + 0.25),
+    };
+  }, 3, 3);
+
+  // Razor-thin molten fissure emissive map (subtle ember glow when calm, blazing when enraged!)
+  const cMagma = document.createElement('canvas'); cMagma.width = cMagma.height = scaleSize;
+  const ctxMag = cMagma.getContext('2d');
+  const iMag = ctxMag.createImageData(scaleSize, scaleSize);
+  for (let y = 0; y < scaleSize; y++) {
+    const v = y / scaleSize;
+    for (let x = 0; x < scaleSize; x++) {
+      const u = x / scaleSize;
+      const vor = tileVoronoi(u, v, 6, 211);
+      const n = tileFBM(u, v, 5, 3, 251);
+      const crack = (1.0 - sstep(0.012, 0.055, vor.edge)) * sstep(0.32, 0.75, n);
+      const idx = (y * scaleSize + x) * 4;
+      iMag.data[idx] = Math.round(crack * 255);
+      iMag.data[idx + 1] = Math.round(Math.pow(crack, 1.5) * 110);
+      iMag.data[idx + 2] = Math.round(Math.pow(crack, 2.4) * 18);
+      iMag.data[idx + 3] = 255;
+    }
+  }
+  ctxMag.putImageData(iMag, 0, 0);
+  const magmaEmissiveMap = makeCanvasTex(cMagma, true, 2, 2);
+
+  // 4. Wyvern leathery wing membrane
+  const wingPBR = createPBRSet(256, 3.0, (u, v) => {
+    const n1 = tileFBM(u, v, 6, 4, 155);
+    const vein = tileRidged(u, v, 5, 3, 181);
+    const veinMask = sstep(0.68, 0.92, vein);
+    let col = mix3([92, 34, 24], [148, 62, 30], n1 * 0.7 + (1 - v) * 0.3);
+    col = mix3(col, [48, 22, 20], veinMask * 0.72);
+    return {
+      r: col[0], g: col[1], b: col[2],
+      h: n1 * 0.55 + veinMask * 0.45,
+      rough: lerp(0.54, 0.82, veinMask * 0.6 + n1 * 0.3),
+      ao: lerp(0.62, 1.0, 1 - veinMask * 0.35),
+    };
+  }, 1, 1);
+
+  // 5. Brushed Damascus steel for Greatsword & Armor (clean silky sheen, zero pixel sparkle)
+  const steelPBR = createPBRSet(128, 0.9, (u, v) => {
+    const wave = Math.sin((u * 8 + tileFBM(u, v, 3, 2, 301) * 2.4) * Math.PI * 2) * 0.5 + 0.5;
+    const brush = tileFBM(u * 0.5, v * 3, 3, 2, 317);
+    const h = wave * 0.5 + brush * 0.5;
+    const col = mix3([142, 148, 158], [218, 214, 206], wave * 0.55 + brush * 0.45);
+    return {
+      r: col[0], g: col[1], b: col[2], h,
+      rough: lerp(0.24, 0.44, (1 - wave) * 0.65 + brush * 0.35),
+      ao: lerp(0.84, 1.0, h),
+    };
+  }, 1, 2);
+
+  // 6. Soft Contact AO Decal & Glowing Particle Sprite
+  const cAO = document.createElement('canvas'); cAO.width = cAO.height = 128;
+  const gAO = cAO.getContext('2d');
+  const gradAO = gAO.createRadialGradient(64, 64, 4, 64, 64, 62);
+  gradAO.addColorStop(0, 'rgba(0,0,0,0.68)');
+  gradAO.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+  gradAO.addColorStop(1, 'rgba(0,0,0,0)');
+  gAO.fillStyle = gradAO; gAO.fillRect(0, 0, 128, 128);
+  const contactAOTex = new THREE.CanvasTexture(cAO);
+
+  const cGlow = document.createElement('canvas'); cGlow.width = cGlow.height = 64;
+  const gGlow = cGlow.getContext('2d');
+  const gradG = gGlow.createRadialGradient(32, 32, 1, 32, 32, 31);
+  gradG.addColorStop(0, 'rgba(255,255,255,1)');
+  gradG.addColorStop(0.28, 'rgba(255,220,150,0.85)');
+  gradG.addColorStop(0.65, 'rgba(255,120,40,0.25)');
+  gradG.addColorStop(1, 'rgba(255,80,20,0)');
+  gGlow.fillStyle = gradG; gGlow.fillRect(0, 0, 64, 64);
+  const glowSpriteTex = new THREE.CanvasTexture(cGlow);
+
+  return { terrainPBR, ruinPBR, scalePBR, magmaEmissiveMap, wingPBR, steelPBR, contactAOTex, glowSpriteTex };
+}
+
+// =============================================================================
+// 4. GLSL SHARED SNIPPETS (VORONOI CAUSTICS, FRESNEL RIM, SSS)
+// =============================================================================
+const GLSL_CAUSTICS = /* glsl */`
+vec2 caustHash22(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+float caustVoronoi(vec2 p, float t) {
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+  float md = 8.0;
+  for (int j = 0; j <= 1; j++) {
+    for (int i = 0; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = caustHash22(n + g);
+      o = 0.5 + 0.42 * sin(t * 1.15 + 6.2831 * o);
+      vec2 r = g + o - f - vec2(0.5);
+      md = min(md, dot(r, r));
+    }
+  }
+  return sqrt(md);
+}
+vec3 computeCaustics(vec2 wp, float t) {
+  vec2 uv1 = wp * 0.45 + vec2(t * 0.08, -t * 0.05);
+  vec2 uv2 = wp * 0.68 + vec2(-t * 0.07, t * 0.09);
+  float c1 = pow(clamp(caustVoronoi(uv1, t), 0.0, 1.0), 2.8);
+  float c2 = pow(clamp(caustVoronoi(uv2, t * 1.25), 0.0, 1.0), 3.1);
+  return vec3(c1 * 0.92 + c2 * 0.45, c1 * 1.0 + c2 * 0.68, c1 * 0.85 + c2 * 0.82);
+}
+`;
+
+function enhanceTerrainMaterial(mat) {
+  mat.customProgramCacheKey = () => 'wyvernfall-terrain-v1';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+      `)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vCustomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vCustomWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+      `);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        uniform float uWaterY;
+        uniform float uCausticsOn;
+        uniform float uFresnelOn;
+        uniform vec3 uSunColor;
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+        ${GLSL_CAUSTICS}
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        // Wet shoreline band gets glistening low roughness
+        float wetBand = 1.0 - smoothstep(uWaterY + 0.08, uWaterY + 0.92, vCustomWorldPos.y);
+        roughnessFactor = mix(roughnessFactor, 0.14, wetBand * 0.88);
+      `)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float wetDark = 1.0 - smoothstep(uWaterY + 0.04, uWaterY + 0.88, vCustomWorldPos.y);
+        diffuseColor.rgb *= mix(1.0, 0.62, wetDark * 0.72);
+        // Subtle sunlit moss tint on flatter dry surfaces
+        float mossUp = smoothstep(0.72, 0.96, vCustomWorldNorm.y) * smoothstep(uWaterY + 0.6, uWaterY + 2.2, vCustomWorldPos.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 1.08, 0.62), mossUp * 0.34);
+      `)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // Real animated Voronoi water caustics projected onto seabed & shallow shoreline
+        float underWater = smoothstep(uWaterY + 0.18, uWaterY - 0.15, vCustomWorldPos.y);
+        float shallowFade = smoothstep(uWaterY - 4.2, uWaterY - 0.25, vCustomWorldPos.y);
+        if (uCausticsOn > 0.5 && underWater > 0.01) {
+          float upFace = max(vCustomWorldNorm.y, 0.15);
+          vec3 caust = computeCaustics(vCustomWorldPos.xz, uTime);
+          totalEmissiveRadiance += caust * uSunColor * 1.15 * underWater * shallowFade * upFace;
+        }
+        // Subtle shoreline Fresnel sheen
+        if (uFresnelOn > 0.5) {
+          vec3 Vw = normalize(cameraPosition - vCustomWorldPos);
+          float fr = pow(1.0 - max(dot(normalize(vCustomWorldNorm), Vw), 0.0), 4.0);
+          float wetRim = 1.0 - smoothstep(uWaterY + 0.05, uWaterY + 0.75, vCustomWorldPos.y);
+          totalEmissiveRadiance += vec3(0.28, 0.55, 0.62) * fr * wetRim * 0.22;
+        }
+      `);
+  };
+}
+
+function enhancePropMaterial(mat, cacheTag, opts = {}) {
+  const rimStrength = opts.rimStrength ?? 0.32;
+  const sssStrength = opts.sssStrength ?? 0.0;
+  const sssColor = opts.sssColor ?? new THREE.Color(1.0, 0.55, 0.2);
+  const wettable = opts.wettable ?? true;
+  mat.customProgramCacheKey = () => `wf-prop-${cacheTag}`;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.uniforms.uRimStr = { value: rimStrength };
+    shader.uniforms.uSSSStr = { value: sssStrength };
+    shader.uniforms.uSSSCol = { value: sssColor };
+    shader.uniforms.uWettable = { value: wettable ? 1.0 : 0.0 };
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+      `)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vCustomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vCustomWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+      `);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        uniform float uWaterY;
+        uniform float uCausticsOn;
+        uniform float uSSSOn;
+        uniform float uFresnelOn;
+        uniform float uRimStr;
+        uniform float uSSSStr;
+        uniform vec3 uSSSCol;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uWettable;
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+        ${GLSL_CAUSTICS}
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if (uWettable > 0.5) {
+          float wB = 1.0 - smoothstep(uWaterY + 0.08, uWaterY + 0.78, vCustomWorldPos.y);
+          roughnessFactor = mix(roughnessFactor, 0.16, wB * 0.85);
+        }
+      `)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uWettable > 0.5) {
+          float wD = 1.0 - smoothstep(uWaterY + 0.02, uWaterY + 0.72, vCustomWorldPos.y);
+          diffuseColor.rgb *= mix(1.0, 0.64, wD * 0.68);
+        }
+      `)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 Np = normalize(gl_FrontFacing ? vCustomWorldNorm : -vCustomWorldNorm);
+        vec3 Vp = normalize(cameraPosition - vCustomWorldPos);
+        if (uWettable > 0.5 && uCausticsOn > 0.5) {
+          float uw = smoothstep(uWaterY + 0.35, uWaterY - 0.15, vCustomWorldPos.y);
+          if (uw > 0.01) {
+            totalEmissiveRadiance += computeCaustics(vCustomWorldPos.xz + vCustomWorldPos.y * 0.35, uTime) * uSunColor * uw * 0.88;
+          }
+        }
+        if (uFresnelOn > 0.5 && uRimStr > 0.0) {
+          float fres = pow(1.0 - max(dot(Np, Vp), 0.0), 3.2);
+          float topMask = smoothstep(-0.35, 0.65, Np.y);
+          vec3 rimCol = mix(vec3(0.28, 0.64, 0.78), uSunColor * 1.15, topMask);
+          totalEmissiveRadiance += rimCol * fres * uRimStr;
+        }
+        if (uSSSOn > 0.5 && uSSSStr > 0.0) {
+          vec3 backLightDir = normalize(-uSunDir + Np * 0.45);
+          float backScatter = pow(clamp(dot(Vp, backLightDir), 0.0, 1.0), 2.8);
+          float wrap = clamp((dot(Np, -uSunDir) + 0.55) / 1.55, 0.0, 1.0);
+          totalEmissiveRadiance += uSSSCol * (backScatter * 1.45 + wrap * 0.38) * uSSSStr;
+        }
+      `);
+  };
+}
+
+function enhanceCreatureMaterial(mat, cacheTag, opts = {}) {
+  const rimStrength = opts.rimStrength ?? 0.55;
+  const sssStrength = opts.sssStrength ?? 0.0;
+  const sssColor = opts.sssColor ?? new THREE.Color(1.0, 0.34, 0.12);
+  const hasMagma = opts.hasMagma ?? false;
+  mat.customProgramCacheKey = () => `wf-creature-${cacheTag}`;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+    shader.uniforms.uRimStr = { value: rimStrength };
+    shader.uniforms.uSSSStr = { value: sssStrength };
+    shader.uniforms.uSSSCol = { value: sssColor };
+    shader.uniforms.uHasMagma = { value: hasMagma ? 1.0 : 0.0 };
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+      `)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vCustomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vCustomWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
+      `);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        uniform float uWaterY;
+        uniform float uCausticsOn;
+        uniform float uSSSOn;
+        uniform float uFresnelOn;
+        uniform float uEnrage;
+        uniform float uRimStr;
+        uniform float uSSSStr;
+        uniform vec3 uSSSCol;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uHasMagma;
+        varying vec3 vCustomWorldPos;
+        varying vec3 vCustomWorldNorm;
+        ${GLSL_CAUSTICS}
+      `)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 Nc = normalize(gl_FrontFacing ? vCustomWorldNorm : -vCustomWorldNorm);
+        vec3 Vc = normalize(cameraPosition - vCustomWorldPos);
+        if (uHasMagma > 0.5) {
+          float pulse = 0.72 + 0.28 * sin(uTime * 3.8 + vCustomWorldPos.x * 1.1 + vCustomWorldPos.z * 0.9);
+          totalEmissiveRadiance *= mix(0.28, 2.35, uEnrage) * pulse;
+        }
+        if (uCausticsOn > 0.5) {
+          float uw = smoothstep(uWaterY + 0.45, uWaterY - 0.1, vCustomWorldPos.y);
+          if (uw > 0.01) {
+            totalEmissiveRadiance += computeCaustics(vCustomWorldPos.xz, uTime) * uSunColor * uw * 0.95;
+          }
+        }
+        if (uFresnelOn > 0.5 && uRimStr > 0.0) {
+          float fres = pow(1.0 - max(dot(Nc, Vc), 0.0), 2.75);
+          float sunSide = smoothstep(-0.3, 0.7, dot(Nc, uSunDir));
+          vec3 rimWarm = mix(uSunColor * 1.1, vec3(1.0, 0.48, 0.18), uEnrage * 0.45);
+          vec3 rimCool = vec3(0.32, 0.72, 0.88);
+          totalEmissiveRadiance += mix(rimCool, rimWarm, sunSide * 0.8 + 0.2) * fres * uRimStr;
+        }
+        if (uSSSOn > 0.5 && uSSSStr > 0.0) {
+          vec3 backDir = normalize(-uSunDir + Nc * 0.28);
+          float trans = pow(clamp(dot(Vc, backDir), 0.0, 1.0), 2.4);
+          float thinGlow = pow(1.0 - abs(dot(Nc, Vc)), 1.5);
+          float pulse = 0.88 + 0.12 * sin(uTime * 2.6 + vCustomWorldPos.x * 0.7);
+          totalEmissiveRadiance += uSSSCol * (trans * 1.85 + thinGlow * 0.42 + uEnrage * 0.45) * uSSSStr * pulse;
+        }
+      `);
+  };
+}
+
+// =============================================================================
+// 5. TERRAIN HEIGHT FUNCTION (SINGLE SOURCE OF TRUTH)
+// =============================================================================
+function getTerrainHeight(x, z) {
+  const r = Math.hypot(x, z);
+  const ang = Math.atan2(z, x);
+  const n1 = fbm2D(x * 0.032 + 12.3, z * 0.032 + 7.1, 4) - 0.5;
+  const n2 = fbm2D(x * 0.085 - 4.4, z * 0.085 + 19.2, 3) - 0.5;
+
+  // Shallow reflective lagoon across most of the central combat arena
+  let h = -0.36 + n1 * 0.55 + n2 * 0.14;
+
+  // Deeper tidal pools offset subtly for clear caustics & color gradients
+  const poolA = Math.hypot(x - 10, z + 6);
+  const poolB = Math.hypot(x + 12, z - 8);
+  h -= Math.exp(-(poolA * poolA) / 95) * 0.88;
+  h -= Math.exp(-(poolB * poolB) / 110) * 0.76;
+
+  // Raised central sunlit basalt sandbar altar (creates dramatic wet shoreline ring!)
+  const centerR = Math.hypot(x + 1.5, z - 1.0);
+  h += Math.exp(-(centerR * centerR) / 48) * 0.72;
+
+  // Secondary rocky island flats inside arena
+  const isl1 = Math.hypot(x - 18, z - 14);
+  h += Math.exp(-(isl1 * isl1) / 36) * 1.05;
+  const isl2 = Math.hypot(x + 20, z + 13);
+  h += Math.exp(-(isl2 * isl2) / 42) * 0.92;
+
+  // Outer terraced beach & stone rim
+  const rimT = sstep(25, 42, r);
+  h += rimT * (2.6 + n1 * 1.6);
+
+  // Towering outer volcanic cliffs beyond arena
+  const cliffT = sstep(42, 74, r);
+  const cliffWave = 0.72 + 0.36 * Math.sin(ang * 5.0 + 0.6) + 0.25 * Math.cos(ang * 9.0 - 0.8);
+  h += cliffT * cliffT * 30.0 * cliffWave * (0.78 + n1 * 0.55);
+
+  return h;
+}
+
+// =============================================================================
+// 6. PROCEDURAL WEB AUDIO ENGINE
+// =============================================================================
+const AudioSys = {
+  ctx: null, master: null, muted: false, noiseBuf: null, ready: false,
+  ambientNode: null,
+  init() {
+    if (this.ready) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.ratio.value = 5;
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.62;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+
+      // Shared white noise buffer
+      const sr = this.ctx.sampleRate;
+      const buf = this.ctx.createBuffer(1, sr * 2, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+
+      // Subtle lagoon breeze ambience
+      const amb = this.ctx.createBufferSource();
+      amb.buffer = buf; amb.loop = true;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass'; flt.frequency.value = 280;
+      const ag = this.ctx.createGain(); ag.gain.value = 0.08;
+      amb.connect(flt); flt.connect(ag); ag.connect(this.master);
+      amb.start();
+      this.ambientNode = amb;
+      this.ready = true;
+    } catch (e) {}
+  },
+  setMuted(m) {
+    this.muted = m;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.62, this.ctx.currentTime, 0.04);
+  },
+  playTone(f0, f1, dur, type = 'triangle', gain = 0.25) {
+    if (!this.ready || this.muted) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  playNoise(dur, freq, q, gain = 0.22, type = 'bandpass', freqEnd = null) {
+    if (!this.ready || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master);
+    s.start(t, Math.random() * 1.1, dur + 0.05);
+  },
+  huntingHorn() {
+    if (!this.ready || this.muted) return;
+    const notes = [146.83, 220.0, 293.66];
+    notes.forEach((f, idx) => {
+      setTimeout(() => {
+        this.playTone(f, f * 1.005, 1.35, 'sawtooth', 0.08);
+        this.playTone(f * 0.5, f * 0.5, 1.45, 'triangle', 0.14);
+      }, idx * 80);
+    });
+  },
+  victoryHorn() {
+    if (!this.ready || this.muted) return;
+    [220, 293.66, 369.99, 440].forEach((f, i) => {
+      setTimeout(() => {
+        this.playTone(f, f, 1.25, 'triangle', 0.16);
+        this.playTone(f * 0.5, f * 0.5, 1.25, 'sawtooth', 0.06);
+      }, i * 160);
+    });
+  },
+  swing(tier = 1) {
+    this.playNoise(0.24 + tier * 0.05, 620 - tier * 110, 1.1, 0.24 + tier * 0.05, 'bandpass', 190);
+    this.playTone(170 + tier * 40, 62, 0.22, 'triangle', 0.14);
+  },
+  hit(power = 1, weak = false) {
+    this.playNoise(0.18 + power * 0.05, weak ? 1400 : 880, 0.9, 0.34, 'bandpass', 160);
+    this.playTone(weak ? 230 : 140, 38, 0.28 + power * 0.06, 'sine', 0.38);
+    if (weak) this.playTone(680 + power * 180, 320, 0.19, 'triangle', 0.18);
+    if (power >= 2.2) this.playTone(110, 28, 0.45, 'sawtooth', 0.18);
+  },
+  chargeTick(tier) {
+    const base = [320, 460, 660][tier - 1] || 320;
+    this.playTone(base, base * 1.18, 0.24, 'sine', 0.22);
+    this.playTone(base * 1.5, base * 1.5, 0.18, 'triangle', 0.09);
+  },
+  splash(mag = 0.7) {
+    this.playNoise(0.28 * clamp(mag, 0.6, 1.6), 920, 0.75, 0.2 * clamp(mag, 0.5, 1.4), 'bandpass', 320);
+  },
+  dodge(perfect = false) {
+    this.playNoise(0.2, 700, 1.4, 0.16, 'bandpass', 240);
+    if (perfect) {
+      this.playTone(523.25, 1046.5, 0.38, 'sine', 0.26);
+      this.playTone(784, 1568, 0.44, 'triangle', 0.16);
+    }
+  },
+  roar(big = false) {
+    const dur = big ? 1.65 : 1.05;
+    this.playTone(big ? 115 : 155, 42, dur, 'sawtooth', 0.24);
+    this.playTone(big ? 86 : 112, 30, dur, 'square', 0.09);
+    this.playNoise(dur, 480, 2.2, 0.34, 'bandpass', 150);
+  },
+  slam() {
+    this.playTone(115, 24, 0.65, 'sine', 0.48);
+    this.playNoise(0.65, 260, 0.7, 0.42, 'lowpass', 75);
+  },
+  breath() {
+    this.playNoise(0.32, 740, 1.1, 0.24, 'bandpass', 360);
+    this.playTone(130, 75, 0.3, 'sawtooth', 0.08);
+  },
+  heal() {
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      setTimeout(() => this.playTone(f, f * 1.02, 0.38, 'sine', 0.14), i * 65);
+    });
+  },
+};
+
+// =============================================================================
+// 7. RENDERER, SCENE, CAMERA, POST-PROCESSING & ENVIRONMENT IBL
+// =============================================================================
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.94;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // Three.js r188 soft PCF shadows
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x211b26);
+const fog = new THREE.FogExp2(0x322b38, 0.0056);
+scene.fog = fog;
+
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 420);
+camera.position.set(0, 7.2, 22);
+
+// Post-processing: HDR EffectComposer -> RenderPass -> UnrealBloomPass -> OutputPass
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.26, // refined cinematic strength (no white washout!)
+  0.44, // tight radiant halo
+  1.32  // strict HDR threshold: only magma, crystal cores, charge & fire bloom!
+);
+composer.addPass(bloomPass);
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// Procedural Golden-Hour Environment Dome for PMREM Reflections (metallic steel & wet rock IBL)
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envGeo = new THREE.SphereGeometry(20, 32, 16);
+  const envMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: { uSunDir: { value: SUN_DIR } },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uSunDir; varying vec3 vDir;
+      void main(){
+        float h = vDir.y;
+        vec3 zenith = vec3(0.18, 0.38, 0.68);
+        vec3 horiz  = vec3(0.96, 0.56, 0.30);
+        vec3 ground = vec3(0.18, 0.14, 0.12);
+        vec3 sky = h > 0.0 ? mix(horiz, zenith, pow(h, 0.58)) : mix(horiz * 0.55, ground, pow(-h, 0.5));
+        float sun = pow(max(dot(vDir, normalize(uSunDir)), 0.0), 48.0);
+        sky += vec3(3.2, 2.2, 1.2) * sun;
+        gl_FragColor = vec4(sky, 1.0);
+      }`,
+  });
+  envScene.add(new THREE.Mesh(envGeo, envMat));
+  scene.environment = pmrem.fromScene(envScene, 0.025).texture;
+  scene.environmentIntensity = 0.62;
+  pmrem.dispose();
+  envGeo.dispose(); envMat.dispose();
+}
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0x88b4e6, 0x4b3224, 0.54);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffcb8c, 2.65);
+sunLight.position.copy(SUN_DIR).multiplyScalar(68);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 12;
+sunLight.shadow.camera.far = 145;
+const S_EXT = 38;
+sunLight.shadow.camera.left = -S_EXT;
+sunLight.shadow.camera.right = S_EXT;
+sunLight.shadow.camera.top = S_EXT;
+sunLight.shadow.camera.bottom = -S_EXT;
+sunLight.shadow.bias = -0.00045;
+sunLight.shadow.normalBias = 0.04;
+sunLight.shadow.radius = 3.6;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// Subtle cool lagoon sky bounce fill
+const fillLight = new THREE.DirectionalLight(0x6ea9cf, 0.75);
+fillLight.position.set(24, 16, 36);
+scene.add(fillLight);
+
+// Dynamic combat point lights (fire breath / blade charge / braziers)
+const combatGlowLight = new THREE.PointLight(0xff7224, 0, 26, 1.6);
+scene.add(combatGlowLight);
+const hunterBladeLight = new THREE.PointLight(0xffa942, 0, 10, 1.8);
+scene.add(hunterBladeLight);
+
+// =============================================================================
+// 8. SKY DOME, VOLUMETRIC GOD RAYS, LOW MIST & FLOATING EMBERS
+// =============================================================================
+const textures = generateTextures();
+
+// Sky Dome
+const skyGeo = new THREE.SphereGeometry(260, 48, 24);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: {
+    uTime: sharedUniforms.uTime,
+    uSunDir: sharedUniforms.uSunDir,
+    uEnrage: sharedUniforms.uEnrage,
+  },
+  vertexShader: /* glsl */`
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime;
+    uniform vec3 uSunDir;
+    uniform float uEnrage;
+    varying vec3 vDir;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+      return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+    }
+    float fbm(vec2 p){
+      float v = 0.0, a = 0.5;
+      for(int i=0;i<5;i++){ v += a*vnoise(p); p *= 2.04; a *= 0.5; }
+      return v;
+    }
+    void main(){
+      vec3 d = normalize(vDir);
+      float h = clamp(d.y, 0.0, 1.0);
+      vec3 zenCool = vec3(0.11, 0.24, 0.48);
+      vec3 zenEnr  = vec3(0.20, 0.10, 0.18);
+      vec3 horCool = vec3(0.92, 0.54, 0.30);
+      vec3 horEnr  = vec3(1.05, 0.34, 0.18);
+      vec3 sky = mix(mix(horCool, horEnr, uEnrage), mix(zenCool, zenEnr, uEnrage), pow(h, 0.52));
+      float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+      // Atmospheric Mie scattering halo + crisp HDR solar disc
+      sky += mix(vec3(1.0, 0.62, 0.28), vec3(1.2, 0.36, 0.14), uEnrage) * pow(sunDot, 5.5) * 0.68;
+      sky += vec3(1.5, 1.05, 0.62) * pow(sunDot, 64.0) * 1.15;
+      sky += vec3(4.5, 3.2, 1.7) * smoothstep(0.9985, 0.9996, sunDot);
+      // Layered sunlit drifting clouds
+      if (d.y > 0.02) {
+        vec2 cuv = d.xz / (d.y + 0.18) * 1.25 + vec2(uTime * 0.008, uTime * 0.004);
+        float c = smoothstep(0.42, 0.78, fbm(cuv * 1.3));
+        float cLight = smoothstep(0.2, 0.85, fbm(cuv * 1.3 + uSunDir.xz * 0.35));
+        vec3 cloudCol = mix(vec3(0.28, 0.24, 0.32), vec3(1.35, 0.78, 0.42), cLight * 0.65 + pow(sunDot, 3.0) * 0.45);
+        cloudCol = mix(cloudCol, vec3(1.1, 0.42, 0.22), uEnrage * 0.35);
+        sky = mix(sky, cloudCol, c * smoothstep(0.02, 0.22, d.y) * 0.72);
+      }
+      // Smooth horizon haze
+      float haze = exp(-abs(d.y) * 8.5);
+      sky = mix(sky, mix(vec3(0.58, 0.44, 0.42), vec3(0.64, 0.26, 0.20), uEnrage), haze * 0.52);
+      gl_FragColor = vec4(sky, 1.0);
+    }`,
+});
+const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+scene.add(skyMesh);
+
+// Volumetric God-Ray Shafts group
+const volFogGroup = new THREE.Group();
+scene.add(volFogGroup);
+
+const rayMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uTime: sharedUniforms.uTime, uEnrage: sharedUniforms.uEnrage },
+  vertexShader: /* glsl */`
+    varying vec2 vUv; varying vec3 vWN; varying vec3 vWP;
+    void main() {
+      vUv = uv;
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWP = wp.xyz;
+      vWN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime; uniform float uEnrage;
+    varying vec2 vUv; varying vec3 vWN; varying vec3 vWP;
+    void main() {
+      vec3 V = normalize(cameraPosition - vWP);
+      float edge = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.65, vUv.x);
+      float vert = smoothstep(0.0, 0.32, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+      float face = pow(abs(dot(normalize(vWN), V)), 0.75);
+      float wisp = 0.72 + 0.28 * sin(vUv.x * 14.0 + uTime * 0.45 + vWP.z * 0.08);
+      vec3 col = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.42, 0.22), uEnrage);
+      float a = edge * vert * face * wisp * 0.075;
+      gl_FragColor = vec4(col * a, a);
+    }`,
+});
+const rayConfigs = [
+  [-18, 22, -24, 18, 56], [-4, 24, -28, 22, 62], [14, 21, -22, 16, 54],
+  [-24, 19, -4, 15, 50], [2, 20, -10, 14, 48], [22, 23, -10, 18, 55],
+];
+const rayQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), SUN_DIR);
+for (const [x, y, z, w, h] of rayConfigs) {
+  const g = new THREE.PlaneGeometry(w, h);
+  const m = new THREE.Mesh(g, rayMat);
+  m.position.set(x, y, z);
+  m.quaternion.copy(rayQuat);
+  m.rotateY(0.35);
+  volFogGroup.add(m);
+}
+
+// Low drifting geothermal mist planes across the lagoon
+const mistMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uTime: sharedUniforms.uTime, uEnrage: sharedUniforms.uEnrage },
+  vertexShader: `varying vec2 vUv; varying vec3 vWP; void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.0); vWP=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime; uniform float uEnrage;
+    varying vec2 vUv; varying vec3 vWP;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(41.1, 289.7))) * 43758.54); }
+    float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+    void main(){
+      vec2 p = vWP.xz * 0.065 + vec2(uTime * 0.032, -uTime * 0.018);
+      float n = noise(p) * 0.65 + noise(p * 2.1 - uTime * 0.025) * 0.35;
+      float radial = 1.0 - smoothstep(0.18, 0.5, length(vUv - 0.5));
+      float a = smoothstep(0.42, 0.86, n) * radial * 0.08;
+      vec3 col = mix(vec3(0.68, 0.62, 0.66), vec3(0.92, 0.48, 0.30), uEnrage * 0.55);
+      gl_FragColor = vec4(col, a);
+    }`,
+});
+for (let i = 0; i < 6; i++) {
+  const mp = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), mistMat);
+  mp.rotation.x = -Math.PI / 2;
+  const a = (i / 6) * Math.PI * 2;
+  mp.position.set(Math.cos(a) * 14, 0.55 + (i % 3) * 0.42, Math.sin(a) * 14);
+  volFogGroup.add(mp);
+}
+
+// Floating embers & golden dust motes (420 points)
+const EMBER_COUNT = 420;
+const emberPos = new Float32Array(EMBER_COUNT * 3);
+const emberSeed = new Float32Array(EMBER_COUNT * 2);
+for (let i = 0; i < EMBER_COUNT; i++) {
+  const rad = Math.sqrt(Math.random()) * 42;
+  const th = Math.random() * Math.PI * 2;
+  emberPos[i * 3] = Math.cos(th) * rad;
+  emberPos[i * 3 + 1] = 0.4 + Math.random() * 19;
+  emberPos[i * 3 + 2] = Math.sin(th) * rad;
+  emberSeed[i * 2] = Math.random() * Math.PI * 2;
+  emberSeed[i * 2 + 1] = 0.5 + Math.random() * 1.4;
+}
+const emberGeo = new THREE.BufferGeometry();
+emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+const emberMat = new THREE.PointsMaterial({
+  map: textures.glowSpriteTex,
+  size: 0.46,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  color: new THREE.Color(1.8, 1.0, 0.45),
+  opacity: 0.85,
+  toneMapped: false,
+});
+const emberPoints = new THREE.Points(emberGeo, emberMat);
+scene.add(emberPoints);
+
+// =============================================================================
+// 9. TERRAIN MESH (WITH VERTEX AO + UV1) & ENVIRONMENT PROPS
+// =============================================================================
+const solidObstacles = []; // { x, z, r }
+const contactShadowTargets = [];
+
+{
+  const size = 160, segs = 160;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, getTerrainHeight(x, z));
+  }
+  geo.computeVertexNormals();
+  const nrm = geo.attributes.normal;
+
+  // Vertex Ambient Occlusion from local curvature & shoreline cavities
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const eps = 1.6;
+    const avgAround = (getTerrainHeight(x + eps, z) + getTerrainHeight(x - eps, z) +
+                       getTerrainHeight(x, z + eps) + getTerrainHeight(x, z - eps)) * 0.25;
+    const cavity = clamp(avgAround - y, -0.5, 1.5);
+    const ao = clamp(1.0 - cavity * 0.34, 0.48, 1.0);
+    // Slight warm sand in shallow basin, cool dark obsidian cliffs high up
+    const cliffT = sstep(3.5, 18.0, y);
+    const slopeT = 1.0 - clamp(nrm.getY(i), 0, 1);
+    const baseR = lerp(0.96, 0.50, Math.max(cliffT, slopeT * 0.65));
+    const baseG = lerp(0.90, 0.46, Math.max(cliffT, slopeT * 0.65));
+    const baseB = lerp(0.80, 0.50, Math.max(cliffT, slopeT * 0.65));
+    col[i * 3] = baseR * ao;
+    col[i * 3 + 1] = baseG * ao;
+    col[i * 3 + 2] = baseB * ao;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('uv1', geo.attributes.uv.clone());
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: textures.terrainPBR.map,
+    normalMap: textures.terrainPBR.normalMap,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughnessMap: textures.terrainPBR.roughnessMap,
+    aoMap: textures.terrainPBR.aoMap,
+    aoMapIntensity: 0.72,
+    roughness: 1.0,
+    metalness: 0.06,
+    vertexColors: true,
+  });
+  enhanceTerrainMaterial(mat);
+  const terrain = new THREE.Mesh(geo, mat);
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+}
+
+// Ruin / Rock / Crystal Materials
+const ruinMat = new THREE.MeshStandardMaterial({
+  map: textures.ruinPBR.map,
+  normalMap: textures.ruinPBR.normalMap,
+  normalScale: new THREE.Vector2(1.8, 1.8),
+  roughnessMap: textures.ruinPBR.roughnessMap,
+  aoMap: textures.ruinPBR.aoMap,
+  aoMapIntensity: 0.85,
+  roughness: 1.0,
+  metalness: 0.12,
+});
+enhancePropMaterial(ruinMat, 'ruin', { rimStrength: 0.28, wettable: true });
+
+const basaltMat = new THREE.MeshStandardMaterial({
+  map: textures.terrainPBR.map,
+  normalMap: textures.terrainPBR.normalMap,
+  normalScale: new THREE.Vector2(2.0, 2.0),
+  roughnessMap: textures.terrainPBR.roughnessMap,
+  color: 0x625a58,
+  roughness: 0.92,
+  metalness: 0.08,
+});
+enhancePropMaterial(basaltMat, 'basalt', { rimStrength: 0.22, wettable: true });
+
+// Translucent SSS + Emissive Bloom Amber Crystals
+const crystalMat = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0xff9c36),
+  emissive: new THREE.Color(0xff6b1a),
+  emissiveIntensity: 1.35,
+  roughness: 0.14,
+  metalness: 0.05,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.08,
+});
+enhancePropMaterial(crystalMat, 'crystal', {
+  rimStrength: 0.72,
+  sssStrength: 1.15,
+  sssColor: new THREE.Color(1.0, 0.75, 0.22),
+  wettable: false,
+});
+
+// Foliage / Coastal Fern Material with SSS
+const fernMat = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(0x467a3e),
+  roughness: 0.62,
+  metalness: 0.0,
+  side: THREE.DoubleSide,
+});
+enhancePropMaterial(fernMat, 'fern', {
+  rimStrength: 0.35,
+  sssStrength: 0.85,
+  sssColor: new THREE.Color(0.75, 0.95, 0.25),
+  wettable: false,
+});
+
+function addContactAO(x, z, radius, yOffset = 0.04) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2, radius * 2),
+    new THREE.MeshBasicMaterial({ map: textures.contactAOTex, transparent: true, depthWrite: false, opacity: 0.62 })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, Math.max(WATER_Y - 0.8, getTerrainHeight(x, z)) + yOffset, z);
+  scene.add(m);
+  return m;
+}
+
+function buildMonolith(x, z, height, radius, broken = false, addObstacle = true) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group();
+  g.position.set(x, y - 0.35, z);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  if (broken) g.rotation.z = (Math.random() - 0.5) * 0.22;
+
+  const baseGeo = new THREE.BoxGeometry(radius * 2.2, 1.2, radius * 2.2);
+  baseGeo.setAttribute('uv1', baseGeo.attributes.uv.clone());
+  const base = new THREE.Mesh(baseGeo, ruinMat);
+  base.position.y = 0.5; base.castShadow = true; base.receiveShadow = true;
+  g.add(base);
+
+  const shaftGeo = new THREE.CylinderGeometry(radius * 0.78, radius, height, 6);
+  shaftGeo.setAttribute('uv1', shaftGeo.attributes.uv.clone());
+  const shaft = new THREE.Mesh(shaftGeo, ruinMat);
+  shaft.position.y = height * 0.5 + 0.8; shaft.castShadow = true; shaft.receiveShadow = true;
+  g.add(shaft);
+
+  if (!broken) {
+    const capGeo = new THREE.BoxGeometry(radius * 2.05, 0.7, radius * 2.05);
+    capGeo.setAttribute('uv1', capGeo.attributes.uv.clone());
+    const cap = new THREE.Mesh(capGeo, ruinMat);
+    cap.position.y = height + 0.9; cap.castShadow = true; cap.receiveShadow = true;
+    g.add(cap);
+  }
+  scene.add(g);
+  addContactAO(x, z, radius * 2.3);
+  if (addObstacle) solidObstacles.push({ x, z, r: radius * 1.15 });
+}
+
+// Grand Sanctuary Archway framing the golden sunset
+{
+  const archX = -22, archZ = -26;
+  buildMonolith(archX - 6.5, archZ + 3.5, 13.5, 1.55, false, true);
+  buildMonolith(archX + 6.5, archZ - 3.5, 13.5, 1.55, false, true);
+  const lintelGeo = new THREE.BoxGeometry(18.5, 2.2, 3.2);
+  lintelGeo.setAttribute('uv1', lintelGeo.attributes.uv.clone());
+  const lintel = new THREE.Mesh(lintelGeo, ruinMat);
+  const baseH = Math.max(getTerrainHeight(archX - 6.5, archZ + 3.5), getTerrainHeight(archX + 6.5, archZ - 3.5));
+  lintel.position.set(archX, baseH + 14.5, archZ);
+  lintel.rotation.y = Math.atan2(7.0, 13.0);
+  lintel.castShadow = true; lintel.receiveShadow = true;
+  scene.add(lintel);
+}
+
+// Outer arena sanctuary monoliths & broken columns
+const pillarSpots = [
+  [24, -22, 10.5, 1.25, false], [31, -6, 6.2, 1.1, true], [28, 16, 11.2, 1.35, false],
+  [12, 30, 5.4, 1.05, true], [-14, 30, 9.6, 1.25, false], [-30, 12, 7.5, 1.15, true],
+  [-32, -8, 11.8, 1.3, false], [2, -31, 8.8, 1.2, true],
+];
+for (const [px, pz, h, r, br] of pillarSpots) buildMonolith(px, pz, h, r, br, true);
+
+// Dramatic sculpted basalt spires deeply grounded into the misty cliffside
+for (let i = 0; i < 16; i++) {
+  const a = (i / 16) * Math.PI * 2 + 0.14;
+  const dist = 56 + (i % 3) * 11;
+  const sx = Math.cos(a) * dist, sz = Math.sin(a) * dist;
+  const sy = getTerrainHeight(sx, sz);
+  const sh = 24 + (i % 4) * 10;
+  const sr = 5.4 + (i % 3) * 2.2;
+  const geo = new THREE.CylinderGeometry(sr * 0.18, sr, sh, 7, 4);
+  const spPos = geo.attributes.position;
+  for (let k = 0; k < spPos.count; k++) {
+    const vx = spPos.getX(k), vy = spPos.getY(k), vz = spPos.getZ(k);
+    const n = 0.72 + 0.48 * fbm2D(vx * 0.35 + sx, vz * 0.35 + vy * 0.15 + sz, 3);
+    spPos.setXYZ(k, vx * n, vy, vz * n);
+  }
+  geo.computeVertexNormals();
+  geo.setAttribute('uv1', geo.attributes.uv.clone());
+  const sp = new THREE.Mesh(geo, basaltMat);
+  sp.position.set(sx, sy + sh * 0.25 - 3.5, sz);
+  sp.rotation.set((Math.random() - 0.5) * 0.18, Math.random() * 6.28, (Math.random() - 0.5) * 0.18);
+  sp.receiveShadow = true;
+  scene.add(sp);
+}
+
+// Mossy coastal boulders & shallow caustic stepping stones
+function addBoulder(x, z, scale, obstacle = false) {
+  const g = new THREE.DodecahedronGeometry(scale, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    const n = 0.82 + 0.34 * fbm2D(vx * 1.5 + x, vz * 1.5 + z, 2);
+    p.setXYZ(i, vx * n, vy * n * 0.62, vz * n);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('uv1', g.attributes.uv.clone());
+  const m = new THREE.Mesh(g, basaltMat);
+  m.position.set(x, getTerrainHeight(x, z) + scale * 0.16, z);
+  m.rotation.set(Math.random() * 0.5, Math.random() * 6.28, Math.random() * 0.5);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  if (obstacle) solidObstacles.push({ x, z, r: scale * 0.9 });
+}
+for (let i = 0; i < 28; i++) {
+  const a = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+  const dist = 33 + Math.random() * 14;
+  addBoulder(Math.cos(a) * dist, Math.sin(a) * dist, 1.3 + Math.random() * 1.9, dist < 39);
+}
+// Submerged / shoreline stepping stones for caustic showcase
+const stepStones = [[6, 5, 1.1], [8.5, 2.5, 0.9], [-7, 9, 1.2], [-10, -4, 1.0], [13, -9, 1.15], [4, -14, 0.95], [-16, 4, 1.1]];
+for (const [sx, sz, ss] of stepStones) addBoulder(sx, sz, ss, false);
+
+// Glowing Amber Ember-Crystal Clusters (SSS + HDR Bloom)
+const crystalLights = [];
+const crystalSpots = [[18.5, -14.5], [-19.5, 14.0], [22.0, 9.5], [-12.0, -24.5], [4.5, 26.5]];
+for (const [cx, cz] of crystalSpots) {
+  const cg = new THREE.Group();
+  cg.position.set(cx, getTerrainHeight(cx, cz) - 0.15, cz);
+  const count = 4 + Math.floor(Math.random() * 3);
+  for (let k = 0; k < count; k++) {
+    const h = 1.4 + Math.random() * 2.4;
+    const rad = 0.28 + Math.random() * 0.26;
+    const shard = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 5), crystalMat);
+    const ang = (k / count) * Math.PI * 2;
+    shard.position.set(Math.cos(ang) * 0.45, h * 0.42, Math.sin(ang) * 0.45);
+    shard.rotation.set((Math.random() - 0.5) * 0.52, Math.random() * 3, (Math.random() - 0.5) * 0.52);
+    shard.castShadow = true;
+    cg.add(shard);
+  }
+  const pl = new THREE.PointLight(0xff8c2a, 7.5, 14, 1.7);
+  pl.position.set(0, 1.6, 0);
+  cg.add(pl);
+  crystalLights.push({ light: pl, phase: Math.random() * 6.28 });
+  scene.add(cg);
+}
+
+// Coastal fern tufts with SSS translucency on dry rim/islands
+const fernGeo = new THREE.ConeGeometry(0.45, 1.65, 3, 1, true);
+fernGeo.translate(0, 0.82, 0);
+for (let i = 0; i < 36; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const dist = 29 + Math.random() * 14;
+  const fx = Math.cos(a) * dist, fz = Math.sin(a) * dist;
+  const fy = getTerrainHeight(fx, fz);
+  if (fy < 0.35) continue;
+  const clump = new THREE.Group();
+  clump.position.set(fx, fy - 0.05, fz);
+  for (let j = 0; j < 4; j++) {
+    const leaf = new THREE.Mesh(fernGeo, fernMat);
+    leaf.rotation.y = (j / 4) * Math.PI * 2 + Math.random() * 0.5;
+    leaf.rotation.x = 0.65 + Math.random() * 0.35;
+    leaf.scale.set(0.85, 0.7 + Math.random() * 0.55, 0.25);
+    clump.add(leaf);
+  }
+  scene.add(clump);
+}
+
+// =============================================================================
+// 10. REAL PLANAR REFLECTION + ANIMATED CAUSTIC WATER SURFACE
+// =============================================================================
+const MAX_RIPPLES = 10;
+const rippleUniforms = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(999, 999, -10, 0));
+let rippleCursor = 0;
+function spawnRipple(x, z, strength = 1.0) {
+  rippleUniforms[rippleCursor].set(x, z, sharedUniforms.uTime.value, strength);
+  rippleCursor = (rippleCursor + 1) % MAX_RIPPLES;
+}
+
+const reflectRes = () => FX.quality === 'ultra' ? 896 : FX.quality === 'high' ? 512 : 320;
+const reflectRT = new THREE.WebGLRenderTarget(reflectRes(), reflectRes(), {
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter,
+  format: THREE.RGBAFormat,
+  type: THREE.HalfFloatType,
+});
+reflectRT.texture.colorSpace = THREE.NoColorSpace;
+const reflectCam = new THREE.PerspectiveCamera();
+const reflectMatrix = new THREE.Matrix4();
+const waterClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y + 0.04);
+
+const waterGeo = new THREE.PlaneGeometry(132, 132, 76, 76);
+waterGeo.rotateX(-Math.PI / 2);
+{
+  const wp = waterGeo.attributes.position;
+  const depths = new Float32Array(wp.count);
+  for (let i = 0; i < wp.count; i++) {
+    depths[i] = WATER_Y - getTerrainHeight(wp.getX(i), wp.getZ(i));
+  }
+  waterGeo.setAttribute('aDepth', new THREE.BufferAttribute(depths, 1));
+}
+
+const waterMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uTime: sharedUniforms.uTime,
+    uSunDir: sharedUniforms.uSunDir,
+    uSunColor: sharedUniforms.uSunColor,
+    uEnrage: sharedUniforms.uEnrage,
+    uReflectMap: { value: reflectRT.texture },
+    uReflectMatrix: { value: reflectMatrix },
+    uReflectOn: { value: 1.0 },
+    uCausticsOn: sharedUniforms.uCausticsOn,
+    uFresnelOn: sharedUniforms.uFresnelOn,
+    uFogColor: sharedUniforms.uFogColor,
+    uFogDensity: sharedUniforms.uFogDensity,
+    uRipples: { value: rippleUniforms },
+  },
+  vertexShader: /* glsl */`
+    attribute float aDepth;
+    uniform mat4 uReflectMatrix;
+    uniform float uTime;
+    varying vec3 vWP;
+    varying vec4 vReflClip;
+    varying float vDepth;
+    void main() {
+      vDepth = aDepth;
+      vec3 p = position;
+      // Subtle gentle swell away from dry shore
+      float waveMask = smoothstep(0.0, 0.45, aDepth);
+      p.y += (sin(p.x * 0.42 + uTime * 1.1) * 0.028 + cos(p.z * 0.38 - uTime * 0.95) * 0.025) * waveMask;
+      vec4 wp = modelMatrix * vec4(p, 1.0);
+      vWP = wp.xyz;
+      vReflClip = uReflectMatrix * wp;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform float uEnrage;
+    uniform sampler2D uReflectMap;
+    uniform float uReflectOn;
+    uniform float uCausticsOn;
+    uniform float uFresnelOn;
+    uniform vec3 uFogColor;
+    uniform float uFogDensity;
+    uniform vec4 uRipples[${MAX_RIPPLES}];
+    varying vec3 vWP;
+    varying vec4 vReflClip;
+    varying float vDepth;
+    ${GLSL_CAUSTICS}
+
+    float waveH(vec2 p, float t) {
+      float h = 0.0;
+      h += sin(dot(p, vec2(0.85, 0.35)) + t * 1.55) * 0.045;
+      h += sin(dot(p, vec2(-0.62, 1.18)) - t * 1.32) * 0.035;
+      h += sin(dot(p, vec2(1.75, -1.35)) + t * 2.15) * 0.018;
+      h += sin(dot(p, vec2(-2.2, -1.4)) + t * 2.65) * 0.012;
+      for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+        vec4 rp = uRipples[i];
+        float age = t - rp.z;
+        if (age > 0.0 && age < 2.6) {
+          float d = length(p - rp.xy);
+          float front = age * 6.8;
+          float env = exp(-abs(d - front) * 1.45) * exp(-age * 1.25) * rp.w;
+          h += sin((d - front) * 7.5) * env * 0.14;
+        }
+      }
+      return h;
+    }
+
+    void main() {
+      if (vDepth < -0.04) discard;
+      vec2 p = vWP.xz;
+      float e = 0.09;
+      float hc = waveH(p, uTime);
+      float hx = waveH(p + vec2(e, 0.0), uTime);
+      float hz = waveH(p + vec2(0.0, e), uTime);
+      vec3 N = normalize(vec3((hc - hx) * 4.2, 1.0, (hc - hz) * 4.2));
+      vec3 V = normalize(cameraPosition - vWP);
+
+      // Schlick Fresnel reflection factor
+      float NoV = clamp(dot(N, V), 0.0, 1.0);
+      float fresnel = uFresnelOn > 0.5 ? (0.045 + 0.955 * pow(1.0 - NoV, 3.6)) : 0.35;
+
+      // Beer-Lambert shallow-to-deep lagoon absorption tint
+      vec3 shallowTint = vec3(0.08, 0.32, 0.30);
+      vec3 deepTint = mix(vec3(0.03, 0.12, 0.18), vec3(0.09, 0.08, 0.11), uEnrage * 0.55);
+      vec3 waterBody = mix(shallowTint, deepTint, smoothstep(0.05, 1.65, vDepth));
+
+      // Shimmering subsurface caustics glint inside shallow water
+      if (uCausticsOn > 0.5) {
+        vec3 caust = computeCaustics(p + N.xz * 0.65, uTime);
+        float cMask = smoothstep(0.0, 0.25, vDepth) * (1.0 - smoothstep(0.9, 2.2, vDepth));
+        waterBody += caust * uSunColor * cMask * 0.42;
+      }
+
+      // Real planar reflection lookup distorted by wave normal
+      vec3 reflCol;
+      if (uReflectOn > 0.5) {
+        vec2 refUV = vReflClip.xy / max(vReflClip.w, 0.0001) * 0.5 + 0.5;
+        refUV += N.xz * (0.032 + 0.024 * clamp(vDepth, 0.0, 1.0));
+        refUV = clamp(refUV, 0.002, 0.998);
+        reflCol = texture2D(uReflectMap, refUV).rgb;
+      } else {
+        vec3 R = reflect(-V, N);
+        reflCol = mix(vec3(0.75, 0.46, 0.30), vec3(0.18, 0.36, 0.58), clamp(R.y, 0.0, 1.0));
+      }
+
+      // Sun specular sparkle across ripples (refined crisp highlights, zero bloom blowout)
+      vec3 H = normalize(normalize(uSunDir) + V);
+      float spec = pow(max(dot(N, H), 0.0), 260.0);
+      float specBroad = pow(max(dot(N, H), 0.0), 42.0);
+      vec3 sunGlint = mix(uSunColor, vec3(1.0, 0.58, 0.25), uEnrage * 0.4) * (spec * 2.15 + specBroad * 0.14);
+
+      vec3 col = mix(waterBody, reflCol, clamp(fresnel * 1.05 + 0.14, 0.0, 0.94)) + sunGlint;
+
+      // Delicate shoreline foam & impact ripple crests
+      float shoreFoam = (1.0 - smoothstep(0.0, 0.26, vDepth)) * smoothstep(-0.02, 0.05, vDepth);
+      float foamNoise = 0.55 + 0.45 * sin(p.x * 3.8 + uTime * 2.0) * cos(p.y * 3.5 - uTime * 1.6);
+      float rippleFoam = smoothstep(0.045, 0.11, abs(hc)) * 0.48;
+      col = mix(col, mix(vec3(0.86, 0.84, 0.78), vec3(1.0, 0.74, 0.55), uEnrage * 0.28), clamp((shoreFoam * foamNoise * 0.78 + rippleFoam), 0.0, 0.85));
+
+      // Blend smoothly with exponential atmospheric fog
+      float dist = length(cameraPosition - vWP);
+      float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+      col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+      float alpha = smoothstep(-0.02, 0.16, vDepth) * (0.72 + fresnel * 0.26);
+      gl_FragColor = vec4(col, alpha);
+    }`,
+});
+const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+waterMesh.position.y = WATER_Y;
+waterMesh.renderOrder = 2;
+scene.add(waterMesh);
+
+// =============================================================================
+// 11. HUNTER 3D MODEL (ARTICULATED WARRIOR + FORGED GREATBLADE + SLASH RIBBON)
+// =============================================================================
+const hunterArmorMat = new THREE.MeshStandardMaterial({
+  map: textures.steelPBR.map,
+  normalMap: textures.steelPBR.normalMap,
+  normalScale: new THREE.Vector2(1.1, 1.1),
+  roughnessMap: textures.steelPBR.roughnessMap,
+  color: 0x3b414c,
+  metalness: 0.88,
+  roughness: 1.0,
+});
+enhanceCreatureMaterial(hunterArmorMat, 'hunter-armor', { rimStrength: 0.62 });
+
+const hunterTrimMat = new THREE.MeshStandardMaterial({
+  color: 0xd9a14e,
+  metalness: 0.9,
+  roughness: 0.28,
+});
+enhanceCreatureMaterial(hunterTrimMat, 'hunter-trim', { rimStrength: 0.55 });
+
+const hunterCapeMat = new THREE.MeshStandardMaterial({
+  color: 0x9c2824,
+  roughness: 0.82,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+});
+enhanceCreatureMaterial(hunterCapeMat, 'hunter-cape', { rimStrength: 0.52, sssStrength: 0.35, sssColor: new THREE.Color(0.95, 0.25, 0.12) });
+
+const bladeMat = new THREE.MeshStandardMaterial({
+  map: textures.steelPBR.map,
+  normalMap: textures.steelPBR.normalMap,
+  normalScale: new THREE.Vector2(0.45, 0.45),
+  roughnessMap: textures.steelPBR.roughnessMap,
+  color: 0xd6d2c9,
+  metalness: 0.94,
+  roughness: 0.85,
+  emissive: new THREE.Color(0xff7d1a),
+  emissiveIntensity: 0.0,
+});
+enhanceCreatureMaterial(bladeMat, 'greatblade', { rimStrength: 0.85 });
+
+const hunterRuneMat = new THREE.MeshStandardMaterial({
+  color: 0xffd27a,
+  emissive: new THREE.Color(0xff8c24),
+  emissiveIntensity: 0.6,
+  roughness: 0.2,
+  metalness: 0.1,
+  toneMapped: false,
+});
+
+const hunterGroup = new THREE.Group();
+scene.add(hunterGroup);
+
+const hunterBody = new THREE.Group();
+hunterGroup.add(hunterBody);
+
+// Torso
+const hTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.92, 8), hunterArmorMat);
+hTorso.position.y = 1.36; hTorso.castShadow = true; hunterBody.add(hTorso);
+const hChest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, 0.52), hunterArmorMat);
+hChest.position.set(0, 1.54, 0.04); hChest.castShadow = true; hunterBody.add(hChest);
+const hBelt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.42), hunterTrimMat);
+hBelt.position.y = 0.96; hunterBody.add(hBelt);
+
+// Helmet + horns + glowing visor slit
+const hHead = new THREE.Group();
+hHead.position.set(0, 2.02, 0.04);
+hunterBody.add(hHead);
+const hHelm = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 1), hunterArmorMat);
+hHelm.scale.set(0.95, 1.08, 1.1); hHelm.castShadow = true; hHead.add(hHelm);
+const hVisor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.16), hunterRuneMat);
+hVisor.position.set(0, 0.02, 0.22); hHead.add(hVisor);
+for (const s of [-1, 1]) {
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.42, 5), hunterTrimMat);
+  horn.position.set(s * 0.22, 0.24, -0.05);
+  horn.rotation.set(-0.55, 0, s * -0.45);
+  horn.castShadow = true; hHead.add(horn);
+}
+
+// Pauldrons
+for (const s of [-1, 1]) {
+  const p = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), hunterArmorMat);
+  p.scale.set(1.15, 0.78, 1.1);
+  p.position.set(s * 0.52, 1.66, 0);
+  p.castShadow = true; hunterBody.add(p);
+  const pt = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.035, 6, 12), hunterTrimMat);
+  pt.position.set(s * 0.52, 1.62, 0); pt.rotation.y = Math.PI / 2;
+  hunterBody.add(pt);
+}
+
+// Flowing multi-segment cape
+const capePivot = new THREE.Group();
+capePivot.position.set(0, 1.72, -0.22);
+hunterBody.add(capePivot);
+const capeSegments = [];
+let cParent = capePivot;
+for (let i = 0; i < 3; i++) {
+  const seg = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(0.66 + i * 0.14, 0.52);
+  geo.translate(0, -0.26, 0);
+  const m = new THREE.Mesh(geo, hunterCapeMat);
+  m.castShadow = true; seg.add(m);
+  if (i > 0) seg.position.set(0, -0.48, 0);
+  cParent.add(seg);
+  capeSegments.push(seg);
+  cParent = seg;
+}
+
+// Articulated Legs
+const hLegL = new THREE.Group(); hLegL.position.set(-0.19, 0.92, 0); hunterBody.add(hLegL);
+const hLegR = new THREE.Group(); hLegR.position.set(0.19, 0.92, 0); hunterBody.add(hLegR);
+for (const leg of [hLegL, hLegR]) {
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.56, 4, 8), hunterArmorMat);
+  thigh.position.y = -0.36; thigh.castShadow = true; leg.add(thigh);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.34), hunterTrimMat);
+  boot.position.set(0, -0.78, 0.08); boot.castShadow = true; leg.add(boot);
+}
+
+// Weapon Pivot + Iconic Monster Hunter Greatblade
+const weaponPivot = new THREE.Group();
+weaponPivot.position.set(0.45, 1.48, 0.08);
+hunterBody.add(weaponPivot);
+
+const swordGroup = new THREE.Group();
+weaponPivot.add(swordGroup);
+const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.78, 6), hunterTrimMat);
+hilt.position.y = 0.25; swordGroup.add(hilt);
+const guard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.2), hunterTrimMat);
+guard.position.y = 0.68; guard.castShadow = true; swordGroup.add(guard);
+
+// Massive tapered Greatblade
+const bGeo = new THREE.BoxGeometry(0.44, 2.55, 0.075, 1, 4, 1);
+{
+  const bp = bGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const y = bp.getY(i);
+    if (y > 0.75) {
+      const t = (y - 0.75) / 0.55;
+      bp.setX(i, bp.getX(i) * (1 - t * 0.88));
+      bp.setZ(i, bp.getZ(i) * (1 - t * 0.65));
+    } else if (y < -0.5) {
+      bp.setX(i, bp.getX(i) * 0.86);
+    }
+  }
+  bGeo.computeVertexNormals();
+}
+const bladeMesh = new THREE.Mesh(bGeo, bladeMat);
+bladeMesh.position.y = 2.02; bladeMesh.castShadow = true; swordGroup.add(bladeMesh);
+const runeStrip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.05, 0.09), hunterRuneMat);
+runeStrip.position.y = 1.88; swordGroup.add(runeStrip);
+const bladeTipMarker = new THREE.Object3D(); bladeTipMarker.position.y = 3.25; swordGroup.add(bladeTipMarker);
+const bladeBaseMarker = new THREE.Object3D(); bladeBaseMarker.position.y = 0.72; swordGroup.add(bladeBaseMarker);
+
+// Smooth anti-aliased GLSL rune charge aura ring (zero polygon edges or water clipping!)
+const chargeRingMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: {
+    uTime: sharedUniforms.uTime,
+    uOpacity: { value: 0.0 },
+    uColor: { value: new THREE.Color(0xffaa38) },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime; uniform float uOpacity; uniform vec3 uColor;
+    varying vec2 vUv;
+    void main() {
+      vec2 c = vUv * 2.0 - 1.0;
+      float r = length(c);
+      if (r > 1.0) discard;
+      float ang = atan(c.y, c.x);
+      float outer = smoothstep(0.08, 0.0, abs(r - 0.82));
+      float inner = smoothstep(0.06, 0.0, abs(r - 0.56)) * (0.55 + 0.45 * sin(ang * 8.0 + uTime * 8.0));
+      float arc = smoothstep(0.14, 0.0, abs(r - 0.7)) * smoothstep(0.2, 0.9, sin(ang * 3.0 - uTime * 6.0));
+      float alpha = clamp(outer * 0.85 + inner * 0.6 + arc * 0.9, 0.0, 1.0) * smoothstep(1.0, 0.85, r) * uOpacity;
+      gl_FragColor = vec4(uColor * (1.25 * alpha), alpha);
+    }`,
+});
+const chargeRing = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), chargeRingMat);
+chargeRing.rotation.x = -Math.PI / 2;
+chargeRing.position.y = 0.24;
+chargeRing.renderOrder = 3;
+hunterGroup.add(chargeRing);
+
+const hunterAO = addContactAO(0, 12, 1.4, 0.05);
+
+// Dynamic 3D Slash Ribbon Trail
+const TRAIL_SEGS = 14;
+const trailPositions = new Float32Array(TRAIL_SEGS * 2 * 3);
+const trailColors = new Float32Array(TRAIL_SEGS * 2 * 3);
+const trailIndices = [];
+for (let i = 0; i < TRAIL_SEGS - 1; i++) {
+  const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+  trailIndices.push(a, b, c, b, d, c);
+}
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+trailGeo.setIndex(trailIndices);
+const trailMat = new THREE.MeshBasicMaterial({
+  vertexColors: true, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+});
+const trailMesh = new THREE.Mesh(trailGeo, trailMat);
+trailMesh.frustumCulled = false;
+scene.add(trailMesh);
+const trailHistory = [];
+const tmpTip = new THREE.Vector3(), tmpBase = new THREE.Vector3();
+
+// =============================================================================
+// 12. IGNIVOR, TIDE-ASH WYVERN (COLOSSAL ARTICULATED BOSS WITH SSS WINGS)
+// =============================================================================
+const wyvScaleMat = new THREE.MeshStandardMaterial({
+  map: textures.scalePBR.map,
+  normalMap: textures.scalePBR.normalMap,
+  normalScale: new THREE.Vector2(1.9, 1.9),
+  roughnessMap: textures.scalePBR.roughnessMap,
+  aoMap: textures.scalePBR.aoMap,
+  aoMapIntensity: 0.85,
+  emissive: new THREE.Color(0xff5e14),
+  emissiveMap: textures.magmaEmissiveMap,
+  emissiveIntensity: 1.0,
+  roughness: 1.0,
+  metalness: 0.22,
+});
+enhanceCreatureMaterial(wyvScaleMat, 'wyv-scale', { rimStrength: 0.65, hasMagma: true });
+
+const wyvBellyMat = new THREE.MeshStandardMaterial({
+  color: 0x3b2c26,
+  normalMap: textures.scalePBR.normalMap,
+  normalScale: new THREE.Vector2(1.1, 1.1),
+  roughness: 0.72,
+  metalness: 0.08,
+  emissive: new THREE.Color(0xff5a18),
+  emissiveIntensity: 0.25,
+});
+enhanceCreatureMaterial(wyvBellyMat, 'wyv-belly', { rimStrength: 0.35, sssStrength: 0.45, sssColor: new THREE.Color(1.0, 0.35, 0.1) });
+
+// Iconic SSS Wing Membrane (glows fiery amber when backlit by golden sun!)
+const wyvMembraneMat = new THREE.MeshStandardMaterial({
+  map: textures.wingPBR.map,
+  normalMap: textures.wingPBR.normalMap,
+  normalScale: new THREE.Vector2(1.3, 1.3),
+  roughnessMap: textures.wingPBR.roughnessMap,
+  roughness: 0.85,
+  metalness: 0.02,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.94,
+});
+enhanceCreatureMaterial(wyvMembraneMat, 'wyv-wing', {
+  rimStrength: 0.48,
+  sssStrength: 1.38,
+  sssColor: new THREE.Color(1.35, 0.44, 0.10),
+});
+
+const wyvHornMat = new THREE.MeshStandardMaterial({
+  color: 0xd4be9c,
+  roughness: 0.42,
+  metalness: 0.06,
+});
+enhanceCreatureMaterial(wyvHornMat, 'wyv-horn', { rimStrength: 0.55 });
+
+const wyvEyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.55, 0.25), toneMapped: false });
+const wyvCoreMat = new THREE.MeshStandardMaterial({
+  color: 0x3a2018,
+  emissive: new THREE.Color(0xff6a18),
+  emissiveIntensity: 1.45,
+  roughness: 0.35,
+  metalness: 0.25,
+});
+enhanceCreatureMaterial(wyvCoreMat, 'wyv-core', { rimStrength: 0.65, sssStrength: 0.65, sssColor: new THREE.Color(1.0, 0.42, 0.1) });
+
+const wyvGroup = new THREE.Group();
+scene.add(wyvGroup);
+const wyvRoot = new THREE.Group();
+wyvRoot.position.y = 3.1;
+wyvGroup.add(wyvRoot);
+
+// Sculpted Armored Muscular Torso (broad chest, tapered waist, pectoral armor plates!)
+const torsoGeo = new THREE.CapsuleGeometry(1.38, 3.6, 10, 16);
+torsoGeo.rotateX(Math.PI / 2);
+{
+  const tp = torsoGeo.attributes.position;
+  for (let i = 0; i < tp.count; i++) {
+    const z = tp.getZ(i);
+    const chestBoost = 1.0 + Math.exp(-Math.pow((z - 1.15) / 1.4, 2)) * 0.28;
+    const waistPinch = 1.0 - Math.exp(-Math.pow((z + 0.95) / 1.2, 2)) * 0.24;
+    tp.setX(i, tp.getX(i) * chestBoost * waistPinch * 1.04);
+    tp.setY(i, tp.getY(i) * (0.86 + Math.max(0, z * 0.05)));
+  }
+  torsoGeo.computeVertexNormals();
+}
+torsoGeo.setAttribute('uv1', torsoGeo.attributes.uv.clone());
+const wyvTorso = new THREE.Mesh(torsoGeo, wyvScaleMat);
+wyvTorso.castShadow = true; wyvTorso.receiveShadow = true;
+wyvRoot.add(wyvTorso);
+
+// Layered shoulder & rib carapace plates for ferocious draconic silhouette
+for (const s of [-1, 1]) {
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.72, 1.55), wyvScaleMat);
+  plate.position.set(s * 1.08, 0.42, 1.15);
+  plate.rotation.set(-0.22, s * 0.25, s * -0.45);
+  plate.castShadow = true;
+  wyvRoot.add(plate);
+}
+
+// Glowing molten belly plates
+const bellyGeo = new THREE.SphereGeometry(1.18, 12, 10);
+const wyvBelly = new THREE.Mesh(bellyGeo, wyvBellyMat);
+wyvBelly.scale.set(0.84, 0.48, 2.05);
+wyvBelly.position.set(0, -0.78, 0.25);
+wyvRoot.add(wyvBelly);
+
+// Flared dorsal ember spines down the back
+const dorsalSpines = [];
+for (let i = 0; i < 6; i++) {
+  const sH = 1.05 - Math.abs(i - 2.5) * 0.14;
+  const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, sH, 5), wyvCoreMat);
+  sp.position.set(0, 1.25 - i * 0.04, 1.75 - i * 0.78);
+  sp.rotation.x = -0.35;
+  wyvRoot.add(sp);
+  dorsalSpines.push(sp);
+}
+
+// Articulated Neck + Horned Skull + Jaw + Throat Glow Sac
+const neckPivot = new THREE.Group();
+neckPivot.position.set(0, 0.45, 2.25);
+wyvRoot.add(neckPivot);
+
+const neckSeg1 = new THREE.Group();
+const nMesh1 = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.05, 1.9, 9), wyvScaleMat);
+nMesh1.rotation.x = Math.PI / 2; nMesh1.position.z = 0.85; nMesh1.castShadow = true;
+neckSeg1.add(nMesh1);
+neckPivot.add(neckSeg1);
+
+const throatSac = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), new THREE.MeshBasicMaterial({
+  color: new THREE.Color(1.9, 0.65, 0.12), transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+}));
+throatSac.position.set(0, -0.34, 1.25);
+neckSeg1.add(throatSac);
+
+const headPivot = new THREE.Group();
+headPivot.position.set(0, 0.28, 1.82);
+neckSeg1.add(headPivot);
+
+// Sculpted angular dragon skull with tapered snout, brow crests, cheekbones & fangs
+const skullGeo = new THREE.BoxGeometry(1.16, 0.72, 2.15, 3, 2, 4);
+{
+  const sp = skullGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    let x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+    if (z > 0.15) {
+      const t = (z - 0.15) / 0.95;
+      x *= 1.0 - t * 0.56;
+      y *= 1.0 - t * 0.38;
+      y -= t * 0.14;
+    } else if (z < -0.5) {
+      x *= 0.88;
+    }
+    if (y > 0.2) x *= 0.82;
+    sp.setXYZ(i, x, y, z);
+  }
+  skullGeo.computeVertexNormals();
+}
+const wyvSkull = new THREE.Mesh(skullGeo, wyvScaleMat);
+wyvSkull.position.set(0, 0.2, 0.82); wyvSkull.castShadow = true;
+headPivot.add(wyvSkull);
+
+// Fierce brow ridges & nasal horn
+const noseHorn = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 5), wyvHornMat);
+noseHorn.position.set(0, 0.42, 1.55); noseHorn.rotation.x = 0.38;
+headPivot.add(noseHorn);
+for (const s of [-1, 1]) {
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.85), wyvScaleMat);
+  brow.position.set(s * 0.44, 0.52, 0.55);
+  brow.rotation.set(0.12, s * -0.18, s * 0.28);
+  headPivot.add(brow);
+  // Cheekbone spikes
+  const cheek = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.65, 5), wyvHornMat);
+  cheek.position.set(s * 0.58, 0.12, -0.05);
+  cheek.rotation.set(-1.25, 0, s * -0.55);
+  headPivot.add(cheek);
+}
+
+// Upper jaw fangs
+for (const s of [-1, 1]) {
+  for (let f = 0; f < 3; f++) {
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.24, 4), wyvHornMat);
+    fang.position.set(s * (0.34 - f * 0.06), -0.12, 0.95 + f * 0.32);
+    fang.rotation.x = Math.PI;
+    headPivot.add(fang);
+  }
+}
+
+const jawPivot = new THREE.Group();
+jawPivot.position.set(0, -0.1, 0.15);
+headPivot.add(jawPivot);
+const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.32, 1.55), wyvBellyMat);
+jawMesh.position.set(0, -0.12, 0.65); jawMesh.castShadow = true;
+jawPivot.add(jawMesh);
+
+// Glowing Eyes
+for (const s of [-1, 1]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), wyvEyeMat);
+  eye.position.set(s * 0.46, 0.34, 0.92);
+  headPivot.add(eye);
+}
+
+// Swept Draconic Horns (breakable!)
+const wyvHorns = [];
+for (const s of [-1, 1]) {
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.85, 6), wyvHornMat);
+  horn.position.set(s * 0.52, 0.65, -0.35);
+  horn.rotation.set(-1.08, s * 0.18, s * -0.32);
+  horn.castShadow = true;
+  headPivot.add(horn);
+  wyvHorns.push(horn);
+}
+
+// Huge Articulated SSS Bat-Like Wings (14m span!)
+function buildWing(side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(side * 1.15, 0.75, 0.75);
+  const armBone = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 3.6, 7), wyvScaleMat);
+  armBone.rotation.z = side * -Math.PI / 2;
+  armBone.position.set(side * 1.8, 0, 0);
+  armBone.castShadow = true; pivot.add(armBone);
+
+  const outerPivot = new THREE.Group();
+  outerPivot.position.set(side * 3.5, 0, 0);
+  pivot.add(outerPivot);
+
+  // Claw thumb spike
+  const thumb = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 5), wyvHornMat);
+  thumb.position.set(0, 0.25, 0.55); thumb.rotation.x = 0.8;
+  outerPivot.add(thumb);
+
+  // 3 swept wing finger bones
+  const fingers = [
+    [side * 4.9, 0.2, -0.35],
+    [side * 3.8, -0.2, -2.8],
+    [side * 1.7, -0.35, -4.1],
+  ];
+  for (const [fx, fy, fz] of fingers) {
+    const len = Math.hypot(fx, fy, fz);
+    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, len, 6), wyvScaleMat);
+    const dir = new THREE.Vector3(fx, fy, fz).normalize();
+    bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    bone.position.set(fx * 0.5, fy * 0.5, fz * 0.5);
+    bone.castShadow = true;
+    outerPivot.add(bone);
+  }
+
+  // Scalloped organic bat-wing membranes (curved trailing arches instead of flat triangles!)
+  const mInGeo = new THREE.BufferGeometry();
+  const inVerts = new Float32Array([
+    0, 0, 0,         side * 3.5, 0, 0,         side * 1.9, -0.35, -1.9,
+    0, 0, 0,         side * 1.9, -0.35, -1.9,  side * 0.15, -0.55, -3.1,
+    side * 3.5, 0, 0, side * 5.2, -0.3, -4.0,  side * 3.1, -0.25, -2.55,
+    side * 3.5, 0, 0, side * 3.1, -0.25, -2.55, side * 1.9, -0.35, -1.9,
+    side * 1.9, -0.35, -1.9, side * 3.1, -0.25, -2.55, side * 1.2, -0.42, -2.95,
+  ]);
+  const inUvs = new Float32Array([
+    0,1, 1,1, 0.55,0.45,  0,1, 0.55,0.45, 0,0,  1,1, 1,0, 0.75,0.35,  1,1, 0.75,0.35, 0.55,0.45,  0.55,0.45, 0.75,0.35, 0.35,0.08,
+  ]);
+  mInGeo.setAttribute('position', new THREE.BufferAttribute(inVerts, 3));
+  mInGeo.setAttribute('uv', new THREE.BufferAttribute(inUvs, 2));
+  mInGeo.computeVertexNormals();
+  const mIn = new THREE.Mesh(mInGeo, wyvMembraneMat);
+  mIn.castShadow = true;
+  pivot.add(mIn);
+
+  // Scalloped outer wing membrane between swept finger struts
+  const mOutGeo = new THREE.BufferGeometry();
+  const outVerts = new Float32Array([
+    0, 0, 0,  side * 4.9, 0.2, -0.35,  side * 3.9, 0.02, -1.45,
+    0, 0, 0,  side * 3.9, 0.02, -1.45, side * 3.8, -0.2, -2.8,
+    0, 0, 0,  side * 3.8, -0.2, -2.8,  side * 2.55, -0.18, -3.05,
+    0, 0, 0,  side * 2.55, -0.18, -3.05, side * 1.7, -0.35, -4.1,
+  ]);
+  const outUvs = new Float32Array([
+    0,1, 1,1, 0.85,0.58,  0,1, 0.85,0.58, 0.8,0.2,  0,1, 0.8,0.2, 0.5,0.25,  0,1, 0.5,0.25, 0.2,0,
+  ]);
+  mOutGeo.setAttribute('position', new THREE.BufferAttribute(outVerts, 3));
+  mOutGeo.setAttribute('uv', new THREE.BufferAttribute(outUvs, 2));
+  mOutGeo.computeVertexNormals();
+  const mOut = new THREE.Mesh(mOutGeo, wyvMembraneMat);
+  mOut.castShadow = true;
+  outerPivot.add(mOut);
+
+  return { pivot, outerPivot, mOut };
+}
+const wingL = buildWing(-1);
+const wingR = buildWing(1);
+wyvRoot.add(wingL.pivot);
+wyvRoot.add(wingR.pivot);
+
+// Muscular Hind Legs
+function buildLeg(side) {
+  const hip = new THREE.Group();
+  hip.position.set(side * 1.25, -0.55, -0.55);
+  const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 1.35, 6, 8), wyvScaleMat);
+  thigh.position.set(0, -0.75, 0.15); thigh.rotation.x = -0.28; thigh.castShadow = true;
+  hip.add(thigh);
+  const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.45, 5, 8), wyvScaleMat);
+  shin.position.set(0, -1.78, -0.15); shin.rotation.x = 0.24; shin.castShadow = true;
+  hip.add(shin);
+  const foot = new THREE.Group();
+  foot.position.set(0, -2.45, 0.25);
+  for (let c = -1; c <= 1; c++) {
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.65, 5), wyvHornMat);
+    claw.rotation.x = Math.PI / 2; claw.rotation.z = c * 0.25;
+    claw.position.set(c * 0.22, 0.05, 0.28); claw.castShadow = true;
+    foot.add(claw);
+  }
+  hip.add(foot);
+  return hip;
+}
+const wyvLegL = buildLeg(-1);
+const wyvLegR = buildLeg(1);
+wyvRoot.add(wyvLegL);
+wyvRoot.add(wyvLegR);
+wyvRoot.traverse((o) => {
+  if (o.isMesh && o.geometry && o.geometry.attributes.uv && !o.geometry.attributes.uv1) {
+    o.geometry.setAttribute('uv1', o.geometry.attributes.uv.clone());
+  }
+});
+
+// 6-Segment Whipping Armored Tail + Molten Club Tip (severable!)
+const tailSegments = [];
+let tParent = wyvRoot;
+for (let i = 0; i < 6; i++) {
+  const seg = new THREE.Group();
+  seg.position.set(0, i === 0 ? -0.1 : 0, i === 0 ? -2.45 : -1.25);
+  const r0 = Math.max(0.24, 0.85 - i * 0.11);
+  const r1 = Math.max(0.18, r0 - 0.1);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, 1.45, 7), wyvScaleMat);
+  mesh.rotation.x = Math.PI / 2; mesh.position.z = -0.6; mesh.castShadow = true;
+  seg.add(mesh);
+  if (i === 5) {
+    const club = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), wyvCoreMat);
+    club.position.set(0, 0, -1.25); club.scale.set(1.3, 0.68, 1.45);
+    seg.add(club);
+  } else {
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.58, 4), wyvCoreMat);
+    sp.position.set(0, r0 + 0.12, -0.5); sp.rotation.x = -0.45;
+    seg.add(sp);
+  }
+  tParent.add(seg);
+  tailSegments.push(seg);
+  tParent = seg;
+}
+
+const wyvAO = addContactAO(0, -12, 4.8, 0.06);
+
+// Ground Telegraph Ring for monster attacks
+const telegraphRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.82, 1.0, 48),
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.45, 0.15), side: THREE.DoubleSide, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+);
+telegraphRing.rotation.x = -Math.PI / 2;
+telegraphRing.position.y = 0.2;
+scene.add(telegraphRing);
+
+// Dynamic VFX Particle Pool (Sparks, Fire Breath, Water Splashes, Heal Motes, Shockwaves)
+const particles = [];
+const sparkGeo = new THREE.SpriteMaterial({ map: textures.glowSpriteTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+const splashMatBase = new THREE.SpriteMaterial({ map: textures.glowSpriteTex, transparent: true, depthWrite: false, color: 0xbde8f5 });
+
+function spawnParticle(pos, vel, color, size, life, gravity = 0, additive = true) {
+  if (particles.length > 260) {
+    const old = particles.shift();
+    scene.remove(old.mesh);
+    old.mesh.material.dispose();
+  }
+  const m = new THREE.SpriteMaterial({
+    map: textures.glowSpriteTex,
+    color: color.clone(),
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    opacity: 1,
+    toneMapped: !additive,
+  });
+  const sp = new THREE.Sprite(m);
+  sp.position.copy(pos);
+  sp.scale.setScalar(size);
+  scene.add(sp);
+  particles.push({ mesh: sp, vel: vel.clone(), life, maxLife: life, size, gravity });
+}
+
+const shockwaves = [];
+function spawnShockwave(x, z, color, maxRadius, dur = 0.65) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: color.clone(), transparent: true, opacity: 0.92, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.0, 48), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, Math.max(WATER_Y, getTerrainHeight(x, z)) + 0.18, z);
+  scene.add(mesh);
+  shockwaves.push({ mesh, age: 0, dur, maxRadius });
+}
+
+function spawnWaterSplash(x, z, count = 14, power = 1.0) {
+  if (getTerrainHeight(x, z) > WATER_Y + 0.18) return;
+  spawnRipple(x, z, power);
+  AudioSys.splash(power);
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = (1.5 + Math.random() * 4.5) * power;
+    spawnParticle(
+      new THREE.Vector3(x + Math.cos(a) * 0.4, WATER_Y + 0.15, z + Math.sin(a) * 0.4),
+      new THREE.Vector3(Math.cos(a) * sp, (2.5 + Math.random() * 4.8) * power, Math.sin(a) * sp),
+      new THREE.Color(0.75, 0.92, 1.0),
+      0.55 + Math.random() * 0.65 * power,
+      0.45 + Math.random() * 0.35,
+      14, false
+    );
+  }
+}
+
+// =============================================================================
+// 13. GAME STATE, COMBAT LOGIC & INPUT
+// =============================================================================
+const state = {
+  mode: 'title', // 'title' | 'playing' | 'victory' | 'defeat'
+  elapsed: 0,
+  hitstop: 0,
+  slowmoTimer: 0,
+  shake: 0,
+  lockedOn: true,
+  maxHit: 0,
+  evades: 0,
+  dmgTaken: 0,
+  partsBroken: 0,
+  camYaw: 0,
+  camPitch: 0.28,
+  camDist: 10.6,
+};
+
+const hunter = {
+  pos: new THREE.Vector3(0, 0, 14),
+  vel: new THREE.Vector3(),
+  yaw: Math.PI,
+  hp: 100, maxHp: 100, hpTrail: 100,
+  stamina: 100, maxStamina: 100,
+  potions: 3,
+  action: 'idle', // 'idle'|'charge'|'attack'|'tackle'|'dodge'|'heal'|'hurt'
+  actionTimer: 0,
+  actionDur: 0,
+  comboStep: 0,
+  chargeTime: 0,
+  chargeTier: 0,
+  attackHitDone: false,
+  attackDmgMult: 1.0,
+  iframeTimer: 0,
+  superArmor: false,
+  perfectEvadeCD: 0,
+  stepTimer: 0,
+  swingActive: false,
+};
+
+const wyvern = {
+  pos: new THREE.Vector3(0, 0, -10),
+  yaw: 0,
+  hp: 1650, maxHp: 1650, hpTrail: 1650,
+  enraged: false,
+  enrageTarget: 0,
+  stagger: 0,
+  staggerThreshold: 310,
+  action: 'prowl', // 'prowl'|'roar'|'bite'|'tailSweep'|'charge'|'diveSlam'|'fireBreath'|'stagger'|'topple'|'dead'
+  actionTimer: 0,
+  actionDur: 2.2,
+  attackCD: 1.4,
+  hitHunterThisAttack: false,
+  strafeDir: 1,
+  stepTimer: 0,
+  flyHeight: 0,
+  chargeDir: new THREE.Vector3(),
+  parts: {
+    horn: { dmg: 0, threshold: 260, broken: false, label: 'Horns Broken!' },
+    wing: { dmg: 0, threshold: 340, broken: false, label: 'Wings Tattered!' },
+    tail: { dmg: 0, threshold: 280, broken: false, label: 'Tail Severed!' },
+  },
+  breathTick: 0,
+};
+
+// UI References
+const ui = {
+  title: document.getElementById('title-overlay'),
+  hud: document.getElementById('hud'),
+  end: document.getElementById('end-overlay'),
+  endTitle: document.getElementById('end-title'),
+  hpFill: document.getElementById('hp-fill'),
+  hpTrail: document.getElementById('hp-trail'),
+  hpText: document.getElementById('hp-text'),
+  stFill: document.getElementById('st-fill'),
+  potCount: document.getElementById('potion-count'),
+  potBadge: document.getElementById('potion-badge'),
+  chargePips: document.getElementById('charge-pips'),
+  bossFill: document.getElementById('boss-hp-fill'),
+  bossTrail: document.getElementById('boss-hp-trail'),
+  bossState: document.getElementById('boss-state'),
+  partHorn: document.getElementById('part-horn'),
+  partWing: document.getElementById('part-wing'),
+  partTail: document.getElementById('part-tail'),
+  toast: document.getElementById('event-toast'),
+  timer: document.getElementById('hunt-timer'),
+  dmgLayer: document.getElementById('dmg-layer'),
+  hitFlash: document.getElementById('hit-flash'),
+  evadeFlash: document.getElementById('evade-flash'),
+  reticle: document.getElementById('lock-reticle'),
+  clickHint: document.getElementById('click-hint'),
+  fps: document.getElementById('fps-readout'),
+};
+
+let toastTimeout = null;
+function showToast(text, color = '#ffe19c') {
+  ui.toast.textContent = text;
+  ui.toast.style.color = color;
+  ui.toast.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => ui.toast.classList.remove('show'), 1850);
+}
+
+function spawnDmgNum(worldPos, text, cls = 'dmg-normal') {
+  const v = worldPos.clone().project(camera);
+  if (v.z > 1) return;
+  const x = (v.x * 0.5 + 0.5) * window.innerWidth + (Math.random() - 0.5) * 24;
+  const y = (-v.y * 0.5 + 0.5) * window.innerHeight + (Math.random() - 0.5) * 14;
+  const el = document.createElement('div');
+  el.className = `dmg-num ${cls}`;
+  el.textContent = text;
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  ui.dmgLayer.appendChild(el);
+  setTimeout(() => el.remove(), 980);
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+// Input handling
+const keys = {};
+let mouseDownL = false;
+let isDragging = false;
+let lastMX = 0, lastMY = 0;
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyQ' || e.code === 'Tab') {
+    e.preventDefault();
+    if (state.mode === 'playing') {
+      state.lockedOn = !state.lockedOn;
+      showToast(state.lockedOn ? 'TARGET LOCK ON' : 'FREE CAMERA', '#ffd784');
+    }
+  }
+  if (state.mode === 'playing') {
+    if (e.code === 'Space') { e.preventDefault(); tryDodge(); }
+    if (e.code === 'KeyE') tryHeal();
+    if (e.code === 'KeyJ') { mouseDownL = true; onAttackDown(); }
+    if (e.code === 'KeyK') tryTackle();
+  } else if ((state.mode === 'victory' || state.mode === 'defeat') && e.code === 'KeyR') {
+    resetHunt();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'KeyJ') { mouseDownL = false; onAttackUp(); }
+});
+window.addEventListener('contextmenu', (e) => { if (state.mode === 'playing') e.preventDefault(); });
+
+canvas.addEventListener('mousedown', (e) => {
+  if (state.mode !== 'playing') return;
+  AudioSys.init();
+  isDragging = true; lastMX = e.clientX; lastMY = e.clientY;
+  if (e.button === 0) { mouseDownL = true; onAttackDown(); }
+  if (e.button === 2) tryTackle();
+  if (e.button === 1) { state.lockedOn = !state.lockedOn; }
+});
+window.addEventListener('mouseup', (e) => {
+  isDragging = false;
+  if (e.button === 0 && mouseDownL) { mouseDownL = false; if (state.mode === 'playing') onAttackUp(); }
+});
+window.addEventListener('mousemove', (e) => {
+  if (state.mode !== 'playing') return;
+  let dx = 0, dy = 0;
+  if (document.pointerLockElement === canvas) { dx = e.movementX; dy = e.movementY; }
+  else if (isDragging) { dx = e.clientX - lastMX; dy = e.clientY - lastMY; lastMX = e.clientX; lastMY = e.clientY; }
+  else return;
+  state.camYaw -= dx * 0.0046;
+  state.camPitch = clamp(state.camPitch + dy * 0.0036, 0.05, 0.88);
+});
+canvas.addEventListener('wheel', (e) => {
+  state.camDist = clamp(state.camDist + e.deltaY * 0.008, 6.2, 18.0);
+}, { passive: true });
+
+// UI buttons & FX Drawer
+function toggleMute() {
+  AudioSys.init();
+  AudioSys.setMuted(!AudioSys.muted);
+  document.getElementById('btn-mute').textContent = AudioSys.muted ? 'SFX OFF' : 'SFX ON';
+}
+document.getElementById('btn-mute').addEventListener('click', toggleMute);
+const fxDrawer = document.getElementById('fx-drawer');
+document.getElementById('btn-fx').addEventListener('click', () => fxDrawer.classList.toggle('open'));
+
+function applyQuality(q) {
+  FX.quality = q;
+  const pr = q === 'ultra' ? Math.min(window.devicePixelRatio || 1, 2) : q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+  renderer.setPixelRatio(pr);
+  const res = reflectRes();
+  reflectRT.setSize(res, res);
+  const sm = q === 'ultra' ? 2048 : q === 'high' ? 2048 : 1024;
+  sunLight.shadow.mapSize.set(sm, sm);
+  if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+  document.querySelectorAll('.fx-preset').forEach((b) => b.classList.toggle('active', b.dataset.q === q));
+}
+document.querySelectorAll('.fx-preset').forEach((b) => b.addEventListener('click', () => applyQuality(b.dataset.q)));
+
+function syncFX() {
+  FX.reflect = document.getElementById('opt-reflect').checked;
+  FX.caustics = document.getElementById('opt-caustics').checked;
+  FX.sss = document.getElementById('opt-sss').checked;
+  FX.fresnel = document.getElementById('opt-fresnel').checked;
+  FX.volfog = document.getElementById('opt-volfog').checked;
+  FX.bloom = document.getElementById('opt-bloom').checked;
+  FX.shadows = document.getElementById('opt-shadows').checked;
+
+  waterMat.uniforms.uReflectOn.value = FX.reflect ? 1.0 : 0.0;
+  sharedUniforms.uCausticsOn.value = FX.caustics ? 1.0 : 0.0;
+  sharedUniforms.uSSSOn.value = FX.sss ? 1.0 : 0.0;
+  sharedUniforms.uFresnelOn.value = FX.fresnel ? 1.0 : 0.0;
+  volFogGroup.visible = FX.volfog;
+  scene.fog = FX.volfog ? fog : null;
+  bloomPass.enabled = FX.bloom;
+  renderer.shadowMap.enabled = FX.shadows;
+  sunLight.castShadow = FX.shadows;
+}
+['opt-reflect', 'opt-caustics', 'opt-sss', 'opt-fresnel', 'opt-volfog', 'opt-bloom', 'opt-shadows'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', syncFX);
+});
+
+// Safe pointer lock (never throws unhandled Promise error inside iframes/webviews)
+function tryLockPointer() {
+  if (!canvas.requestPointerLock) return;
+  try {
+    const res = canvas.requestPointerLock();
+    if (res && typeof res.catch === 'function') res.catch(() => {});
+  } catch (e) {}
+}
+
+document.getElementById('btn-start').addEventListener('click', () => {
+  AudioSys.init();
+  AudioSys.huntingHorn();
+  state.mode = 'playing';
+  ui.title.classList.add('hidden');
+  ui.hud.classList.add('visible');
+  ui.clickHint.classList.add('show');
+  setTimeout(() => ui.clickHint.classList.remove('show'), 4500);
+  tryLockPointer();
+});
+
+document.getElementById('btn-restart').addEventListener('click', () => resetHunt());
+
+function resetHunt() {
+  AudioSys.init();
+  AudioSys.huntingHorn();
+  state.mode = 'playing';
+  state.elapsed = 0; state.hitstop = 0; state.slowmoTimer = 0; state.shake = 0;
+  state.maxHit = 0; state.evades = 0; state.dmgTaken = 0; state.partsBroken = 0;
+  state.lockedOn = true;
+
+  hunter.pos.set(0, getTerrainHeight(0, 14), 14);
+  hunter.vel.set(0, 0, 0); hunter.yaw = Math.PI;
+  hunter.hp = hunter.maxHp; hunter.hpTrail = hunter.maxHp;
+  hunter.stamina = hunter.maxStamina; hunter.potions = 3;
+  hunter.action = 'idle'; hunter.actionTimer = 0; hunter.comboStep = 0;
+  hunter.chargeTime = 0; hunter.chargeTier = 0; hunter.iframeTimer = 0; hunter.superArmor = false;
+
+  wyvern.pos.set(0, getTerrainHeight(0, -10), -10);
+  wyvern.yaw = 0; wyvern.hp = wyvern.maxHp; wyvern.hpTrail = wyvern.maxHp;
+  wyvern.enraged = false; wyvern.enrageTarget = 0; wyvern.stagger = 0;
+  wyvern.action = 'prowl'; wyvern.actionTimer = 0; wyvern.actionDur = 1.6;
+  wyvern.attackCD = 1.2; wyvern.flyHeight = 0; wyvern.hitHunterThisAttack = false;
+  Object.values(wyvern.parts).forEach((p) => { p.dmg = 0; p.broken = false; });
+  wyvHorns.forEach((h) => h.scale.setScalar(1));
+  tailSegments[5].visible = true;
+  wingL.mOut.scale.setScalar(1); wingR.mOut.scale.setScalar(1);
+
+  ui.partHorn.classList.remove('broken');
+  ui.partWing.classList.remove('broken');
+  ui.partTail.classList.remove('broken');
+  ui.bossFill.classList.remove('enraged');
+  ui.bossState.classList.remove('enraged');
+  ui.bossState.textContent = 'Tide-Ash Wyvern';
+  ui.end.classList.remove('visible');
+  ui.hud.classList.add('visible');
+  ui.title.classList.add('hidden');
+  sharedUniforms.uEnrage.value = 0;
+}
+
+// =============================================================================
+// 14. HUNTER COMBAT ACTIONS
+// =============================================================================
+function onAttackDown() {
+  if (hunter.action === 'idle' || (hunter.action === 'attack' && hunter.actionTimer > hunter.actionDur * 0.62)) {
+    hunter.action = 'charge';
+    hunter.chargeTime = 0;
+    hunter.chargeTier = 0;
+    hunter.actionTimer = 0;
+    hunter.attackHitDone = false;
+  }
+}
+
+function onAttackUp() {
+  if (hunter.action !== 'charge') return;
+  const tier = hunter.chargeTier;
+  // Sweet spot release right on Tier 3 flash!
+  const sweetSpot = tier === 3 && hunter.chargeTime > 1.38 && hunter.chargeTime < 1.88;
+  hunter.action = 'attack';
+  hunter.actionTimer = 0;
+  hunter.attackHitDone = false;
+  hunter.swingActive = true;
+  if (tier >= 1) {
+    hunter.actionDur = 0.56 + tier * 0.08;
+    hunter.attackDmgMult = tier === 3 ? (sweetSpot ? 3.55 : 2.85) : tier === 2 ? 1.85 : 1.32;
+    hunter.comboStep = (hunter.comboStep + 1) % 3;
+    if (sweetSpot) showToast('TRUE OVERCHARGE!', '#fff0a0');
+  } else {
+    hunter.actionDur = 0.44;
+    hunter.comboStep = (hunter.comboStep + 1) % 3;
+    hunter.attackDmgMult = [0.95, 1.12, 1.38][hunter.comboStep];
+  }
+  AudioSys.swing(Math.max(1, tier));
+  // Aim subtly toward wyvern if locked on
+  if (state.lockedOn) {
+    const toW = new THREE.Vector3().subVectors(wyvern.pos, hunter.pos);
+    hunter.yaw = Math.atan2(toW.x, toW.z);
+  }
+  hunter.chargeTime = 0;
+  hunter.chargeTier = 0;
+}
+
+function tryTackle() {
+  if (hunter.stamina < 18) return;
+  if (hunter.action === 'dodge' || hunter.action === 'hurt' || hunter.action === 'tackle') return;
+  hunter.stamina -= 18;
+  const skipToTier = hunter.action === 'charge' ? Math.min(2, hunter.chargeTier + 1) : 1;
+  hunter.action = 'tackle';
+  hunter.actionTimer = 0;
+  hunter.actionDur = 0.34;
+  hunter.superArmor = true;
+  hunter.attackHitDone = false;
+  hunter.nextSkipTier = skipToTier;
+  AudioSys.swing(2);
+  if (state.lockedOn) {
+    const toW = new THREE.Vector3().subVectors(wyvern.pos, hunter.pos);
+    hunter.yaw = Math.atan2(toW.x, toW.z);
+  }
+}
+
+function tryDodge() {
+  if (hunter.stamina < 20 || hunter.action === 'dodge') return;
+  hunter.stamina -= 20;
+  hunter.action = 'dodge';
+  hunter.actionTimer = 0;
+  hunter.actionDur = 0.48;
+  hunter.iframeTimer = 0.34;
+  hunter.chargeTime = 0; hunter.chargeTier = 0;
+  hunter.swingActive = false;
+  // Dodge along WASD or backward/forward
+  const dir = getMoveInputDir();
+  if (dir.lengthSq() > 0.01) hunter.yaw = Math.atan2(dir.x, dir.z);
+  AudioSys.dodge(false);
+  spawnWaterSplash(hunter.pos.x, hunter.pos.z, 8, 0.72);
+}
+
+function tryHeal() {
+  if (hunter.potions <= 0 || hunter.hp >= hunter.maxHp || hunter.action === 'heal' || hunter.action === 'dodge') return;
+  hunter.potions--;
+  hunter.action = 'heal';
+  hunter.actionTimer = 0;
+  hunter.actionDur = 0.85;
+  AudioSys.heal();
+  const healAmt = 52;
+  hunter.hp = Math.min(hunter.maxHp, hunter.hp + healAmt);
+  spawnDmgNum(hunter.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), `+${healAmt}`, 'dmg-heal');
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    spawnParticle(
+      hunter.pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.8, 0.5 + Math.random() * 1.4, Math.sin(a) * 0.8)),
+      new THREE.Vector3(Math.cos(a) * 0.4, 2.2 + Math.random() * 1.5, Math.sin(a) * 0.4),
+      new THREE.Color(0.35, 2.2, 1.15), 0.42, 0.65, -0.5, true
+    );
+  }
+}
+
+function getMoveInputDir() {
+  const fwd = new THREE.Vector3();
+  camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  const out = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp']) out.add(fwd);
+  if (keys['KeyS'] || keys['ArrowDown']) out.sub(fwd);
+  if (keys['KeyD'] || keys['ArrowRight']) out.add(right);
+  if (keys['KeyA'] || keys['ArrowLeft']) out.sub(right);
+  if (out.lengthSq() > 0) out.normalize();
+  return out;
+}
+
+// =============================================================================
+// 15. DAMAGE, WEAKSPOTS, PART BREAKS & TOPPLE
+// =============================================================================
+function checkHunterStrike(dmgMult, isTackle = false) {
+  if (wyvern.action === 'dead') return;
+  const fwd = new THREE.Vector3(Math.sin(hunter.yaw), 0, Math.cos(hunter.yaw));
+  const strikeCenter = hunter.pos.clone().addScaledVector(fwd, isTackle ? 1.7 : 2.9);
+  strikeCenter.y += 1.4;
+
+  // Compute live world positions of weakspot parts
+  const headPos = new THREE.Vector3(); headPivot.getWorldPosition(headPos);
+  const bodyPos = new THREE.Vector3(); wyvTorso.getWorldPosition(bodyPos);
+  const tailPos = new THREE.Vector3(); tailSegments[4].getWorldPosition(tailPos);
+  const wingLPos = new THREE.Vector3(); wingL.outerPivot.getWorldPosition(wingLPos);
+  const wingRPos = new THREE.Vector3(); wingR.outerPivot.getWorldPosition(wingRPos);
+
+  const targets = [
+    { name: 'horn', pos: headPos, r: 2.35, mult: 1.42 },
+    { name: 'tail', pos: tailPos, r: 2.4, mult: 1.18 },
+    { name: 'wing', pos: wingLPos, r: 2.8, mult: 1.12 },
+    { name: 'wing', pos: wingRPos, r: 2.8, mult: 1.12 },
+    { name: 'body', pos: bodyPos, r: 3.1, mult: 1.0 },
+  ];
+
+  let best = null, bestDist = 999;
+  const reach = isTackle ? 2.5 : 3.2;
+  for (const t of targets) {
+    const d = strikeCenter.distanceTo(t.pos);
+    if (d < t.r + reach && d < bestDist) { bestDist = d; best = t; }
+  }
+  if (!best) return;
+
+  hunter.attackHitDone = true;
+  const baseDmg = isTackle ? 34 : 58;
+  const dmg = Math.round(baseDmg * dmgMult * best.mult * (0.94 + Math.random() * 0.12));
+  wyvern.hp = Math.max(0, wyvern.hp - dmg);
+  wyvern.stagger += isTackle ? dmg * 1.9 : dmg * 1.0;
+  if (dmg > state.maxHit) state.maxHit = dmg;
+
+  // Juice: hitstop + camera punch + sparks!
+  state.hitstop = isTackle ? 0.05 : dmgMult >= 2.5 ? 0.095 : dmgMult >= 1.5 ? 0.065 : 0.036;
+  state.shake = Math.min(1.0, state.shake + (isTackle ? 0.35 : dmgMult * 0.24));
+  const weak = best.mult > 1.15;
+  AudioSys.hit(dmgMult, weak);
+
+  const cls = isTackle ? 'dmg-tackle' : dmgMult >= 2.5 ? 'dmg-crit' : weak ? 'dmg-weak' : 'dmg-normal';
+  spawnDmgNum(best.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), `${dmg}${weak && !isTackle ? '!' : ''}`, cls);
+
+  const sparkCount = isTackle ? 14 : Math.round(12 + dmgMult * 7);
+  for (let i = 0; i < sparkCount; i++) {
+    const v = new THREE.Vector3((Math.random() - 0.5) * 14, 2 + Math.random() * 9, (Math.random() - 0.5) * 14);
+    const col = isTackle ? new THREE.Color(0.5, 2.2, 2.6) : weak ? new THREE.Color(3.2, 1.85, 0.45) : new THREE.Color(2.4, 1.1, 0.35);
+    spawnParticle(best.pos, v, col, 0.42 + Math.random() * 0.38, 0.35 + Math.random() * 0.25, 16, true);
+  }
+  if (dmgMult >= 2.5) spawnShockwave(wyvern.pos.x, wyvern.pos.z, new THREE.Color(2.6, 1.45, 0.35), 9.5, 0.5);
+
+  // Part break tracking
+  if (best.name !== 'body' && wyvern.parts[best.name] && !wyvern.parts[best.name].broken) {
+    const p = wyvern.parts[best.name];
+    p.dmg += dmg;
+    if (p.dmg >= p.threshold) {
+      p.broken = true;
+      state.partsBroken++;
+      showToast(p.label, '#ffb85c');
+      state.hitstop = 0.11;
+      state.shake = 0.85;
+      AudioSys.roar(false);
+      spawnShockwave(best.pos.x, best.pos.z, new THREE.Color(3.0, 1.0, 0.25), 11, 0.65);
+      if (best.name === 'horn') { wyvHorns.forEach((h) => h.scale.set(0.75, 0.42, 0.75)); ui.partHorn.classList.add('broken'); }
+      if (best.name === 'wing') { wingL.mOut.scale.set(0.84, 0.85, 0.82); wingR.mOut.scale.set(0.84, 0.85, 0.82); ui.partWing.classList.add('broken'); }
+      if (best.name === 'tail') { tailSegments[5].visible = false; ui.partTail.classList.add('broken'); }
+      triggerWyvernTopple(3.2);
+    }
+  }
+
+  // Enrage at 60% HP
+  if (!wyvern.enraged && wyvern.hp > 0 && wyvern.hp <= wyvern.maxHp * 0.6) {
+    wyvern.enraged = true;
+    wyvern.enrageTarget = 1.0;
+    wyvern.action = 'roar';
+    wyvern.actionTimer = 0;
+    wyvern.actionDur = 1.85;
+    ui.bossFill.classList.add('enraged');
+    ui.bossState.classList.add('enraged');
+    ui.bossState.textContent = 'Enraged · Molten Ash';
+    showToast('IGNIVOR ENRAGES!', '#ff6e3a');
+    AudioSys.roar(true);
+    state.shake = 0.9;
+    spawnShockwave(wyvern.pos.x, wyvern.pos.z, new THREE.Color(3.2, 0.85, 0.2), 18, 0.85);
+  }
+
+  // Stagger / Topple
+  if (wyvern.hp > 0 && wyvern.stagger >= wyvern.staggerThreshold && wyvern.action !== 'topple' && wyvern.action !== 'dead') {
+    wyvern.stagger = 0;
+    wyvern.staggerThreshold *= 1.25;
+    triggerWyvernTopple(3.4);
+  }
+
+  // Victory!
+  if (wyvern.hp <= 0) {
+    wyvern.action = 'dead';
+    wyvern.actionTimer = 0;
+    wyvern.actionDur = 99;
+    state.mode = 'victory';
+    state.hitstop = 0.14;
+    state.shake = 1.0;
+    AudioSys.roar(true);
+    setTimeout(() => AudioSys.victoryHorn(), 420);
+    setTimeout(() => showEndScreen(true), 1600);
+    if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
+  }
+}
+
+function triggerWyvernTopple(dur) {
+  wyvern.action = 'topple';
+  wyvern.actionTimer = 0;
+  wyvern.actionDur = dur;
+  wyvern.flyHeight = Math.max(0, wyvern.flyHeight * 0.4);
+  showToast('TOPPLES!', '#ffd470');
+  AudioSys.slam();
+  spawnWaterSplash(wyvern.pos.x, wyvern.pos.z, 22, 1.4);
+}
+
+function damageHunter(amount, knockbackDir) {
+  if (hunter.action === 'dead' || state.mode !== 'playing') return;
+  if (hunter.iframeTimer > 0) {
+    if (hunter.perfectEvadeCD <= 0) {
+      hunter.perfectEvadeCD = 0.9;
+      hunter.stamina = hunter.maxStamina;
+      state.evades++;
+      state.slowmoTimer = 0.45;
+      AudioSys.dodge(true);
+      showToast('PERFECT EVADE', '#7af2ff');
+      ui.evadeFlash.style.opacity = '1';
+      setTimeout(() => (ui.evadeFlash.style.opacity = '0'), 140);
+      spawnShockwave(hunter.pos.x, hunter.pos.z, new THREE.Color(0.45, 2.2, 2.6), 5.5, 0.42);
+    }
+    return;
+  }
+
+  const reduced = hunter.superArmor ? Math.round(amount * 0.35) : amount;
+  hunter.hp = Math.max(0, hunter.hp - reduced);
+  state.dmgTaken += reduced;
+  state.shake = Math.min(1.0, state.shake + (hunter.superArmor ? 0.3 : 0.65));
+  spawnDmgNum(hunter.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), `-${reduced}`, 'dmg-hunter');
+
+  if (hunter.superArmor) {
+    showToast('SHOULDER GUARD!', '#7df2ff');
+    AudioSys.hit(1.5, true);
+    return;
+  }
+
+  ui.hitFlash.style.opacity = '1';
+  setTimeout(() => (ui.hitFlash.style.opacity = '0'), 160);
+  AudioSys.hit(1.4, false);
+  hunter.action = 'hurt';
+  hunter.actionTimer = 0;
+  hunter.actionDur = 0.45;
+  hunter.chargeTime = 0; hunter.chargeTier = 0;
+  if (knockbackDir) {
+    hunter.vel.copy(knockbackDir).multiplyScalar(13.5);
+  }
+
+  if (hunter.hp <= 0) {
+    state.mode = 'defeat';
+    setTimeout(() => showEndScreen(false), 1100);
+    if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
+  }
+}
+
+function showEndScreen(win) {
+  ui.endTitle.textContent = win ? 'Hunt Complete' : 'Quest Failed';
+  ui.endTitle.classList.toggle('defeat', !win);
+  document.getElementById('st-time').textContent = formatTime(state.elapsed);
+  document.getElementById('st-maxhit').textContent = state.maxHit;
+  document.getElementById('st-parts').textContent = `${state.partsBroken} / 3`;
+  document.getElementById('st-evades').textContent = state.evades;
+  document.getElementById('st-taken').textContent = state.dmgTaken;
+  let rank = 'C';
+  if (win) {
+    if (state.elapsed < 100 && state.dmgTaken < 140) rank = 'S';
+    else if (state.elapsed < 150 && state.dmgTaken < 260) rank = 'A';
+    else rank = 'B';
+  }
+  document.getElementById('st-rank').textContent = rank;
+  ui.hud.classList.remove('visible');
+  ui.end.classList.add('visible');
+}
+
+// =============================================================================
+// 16. UPDATE LOOPS (HUNTER, WYVERN AI, ANIMATIONS, CAMERA, VFX)
+// =============================================================================
+function clampToArena(pos, margin = 1.0) {
+  const r = Math.hypot(pos.x, pos.z);
+  if (r > ARENA_RADIUS - margin) {
+    const s = (ARENA_RADIUS - margin) / r;
+    pos.x *= s; pos.z *= s;
+  }
+  for (const ob of solidObstacles) {
+    const dx = pos.x - ob.x, dz = pos.z - ob.z;
+    const d = Math.hypot(dx, dz), minD = ob.r + margin;
+    if (d < minD && d > 0.001) {
+      pos.x = ob.x + (dx / d) * minD;
+      pos.z = ob.z + (dz / d) * minD;
+    }
+  }
+  pos.y = Math.max(WATER_Y - 0.55, getTerrainHeight(pos.x, pos.z));
+}
+
+function angleDiff(a, b) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function updateHunter(dt) {
+  hunter.iframeTimer = Math.max(0, hunter.iframeTimer - dt);
+  hunter.perfectEvadeCD = Math.max(0, hunter.perfectEvadeCD - dt);
+  hunter.superArmor = false;
+  hunter.swingActive = false;
+
+  const move = state.mode === 'playing' ? getMoveInputDir() : new THREE.Vector3();
+  const sprinting = keys['ShiftLeft'] || keys['ShiftRight'];
+
+  if (hunter.action === 'idle') {
+    const speed = sprinting && hunter.stamina > 4 && move.lengthSq() > 0 ? 10.6 : 6.9;
+    if (move.lengthSq() > 0) {
+      hunter.pos.addScaledVector(move, speed * dt);
+      const targetYaw = Math.atan2(move.x, move.z);
+      hunter.yaw += angleDiff(hunter.yaw, targetYaw) * Math.min(1, dt * 13);
+      if (sprinting && hunter.stamina > 4) hunter.stamina = Math.max(0, hunter.stamina - 18 * dt);
+      else hunter.stamina = Math.min(hunter.maxStamina, hunter.stamina + 20 * dt);
+      hunter.stepTimer -= dt;
+      if (hunter.stepTimer <= 0) {
+        hunter.stepTimer = sprinting ? 0.24 : 0.36;
+        if (getTerrainHeight(hunter.pos.x, hunter.pos.z) < WATER_Y + 0.08) spawnWaterSplash(hunter.pos.x, hunter.pos.z, 4, 0.42);
+      }
+    } else {
+      hunter.stamina = Math.min(hunter.maxStamina, hunter.stamina + 34 * dt);
+    }
+  } else if (hunter.action === 'charge') {
+    hunter.chargeTime += dt;
+    hunter.stamina = Math.max(0, hunter.stamina - 8 * dt);
+    if (state.lockedOn) {
+      const toW = new THREE.Vector3().subVectors(wyvern.pos, hunter.pos);
+      hunter.yaw += angleDiff(hunter.yaw, Math.atan2(toW.x, toW.z)) * Math.min(1, dt * 7);
+    }
+    const newTier = hunter.chargeTime >= 1.38 ? 3 : hunter.chargeTime >= 0.78 ? 2 : hunter.chargeTime >= 0.28 ? 1 : 0;
+    if (newTier > hunter.chargeTier) {
+      hunter.chargeTier = newTier;
+      AudioSys.chargeTick(newTier);
+      const cols = [0xffaa44, 0xff5a22, 0xfff09a];
+      spawnShockwave(hunter.pos.x, hunter.pos.z, new THREE.Color(cols[newTier - 1]).multiplyScalar(2.4), 2.8 + newTier * 0.8, 0.32);
+    }
+    // Auto-release if overheld too long
+    if (hunter.chargeTime > 2.4) onAttackUp();
+  } else if (hunter.action === 'attack') {
+    hunter.actionTimer += dt;
+    const p = hunter.actionTimer / hunter.actionDur;
+    if (p < 0.32) hunter.pos.addScaledVector(new THREE.Vector3(Math.sin(hunter.yaw), 0, Math.cos(hunter.yaw)), 5.8 * dt);
+    if (p > 0.22 && p < 0.65) {
+      hunter.swingActive = true;
+      if (!hunter.attackHitDone) checkHunterStrike(hunter.attackDmgMult, false);
+    }
+    if (hunter.actionTimer >= hunter.actionDur) {
+      hunter.action = 'idle';
+      if (mouseDownL) onAttackDown();
+    }
+  } else if (hunter.action === 'tackle') {
+    hunter.actionTimer += dt;
+    hunter.superArmor = true;
+    hunter.pos.addScaledVector(new THREE.Vector3(Math.sin(hunter.yaw), 0, Math.cos(hunter.yaw)), 12.5 * dt);
+    if (!hunter.attackHitDone && hunter.actionTimer > 0.06 && hunter.actionTimer < 0.24) {
+      checkHunterStrike(0.85, true);
+    }
+    if (hunter.actionTimer >= hunter.actionDur) {
+      if (mouseDownL) {
+        hunter.action = 'charge';
+        hunter.chargeTier = hunter.nextSkipTier || 1;
+        hunter.chargeTime = hunter.chargeTier === 2 ? 0.82 : 0.32;
+        AudioSys.chargeTick(hunter.chargeTier);
+      } else hunter.action = 'idle';
+    }
+  } else if (hunter.action === 'dodge') {
+    hunter.actionTimer += dt;
+    const p = hunter.actionTimer / hunter.actionDur;
+    const sp = lerp(15.5, 5.5, p);
+    hunter.pos.addScaledVector(new THREE.Vector3(Math.sin(hunter.yaw), 0, Math.cos(hunter.yaw)), sp * dt);
+    if (hunter.actionTimer >= hunter.actionDur) hunter.action = 'idle';
+  } else if (hunter.action === 'heal') {
+    hunter.actionTimer += dt;
+    if (move.lengthSq() > 0) hunter.pos.addScaledVector(move, 2.8 * dt);
+    if (hunter.actionTimer >= hunter.actionDur) hunter.action = 'idle';
+  } else if (hunter.action === 'hurt') {
+    hunter.actionTimer += dt;
+    hunter.pos.addScaledVector(hunter.vel, dt);
+    hunter.vel.multiplyScalar(Math.pow(0.08, dt));
+    if (hunter.actionTimer >= hunter.actionDur) hunter.action = 'idle';
+  }
+
+  clampToArena(hunter.pos, 0.9);
+  hunterGroup.position.copy(hunter.pos);
+  hunterGroup.rotation.y = hunter.yaw;
+
+  // Hunter procedural pose & animation
+  const t = state.elapsed;
+  const moving = hunter.action === 'idle' && move.lengthSq() > 0.01;
+  hunterBody.rotation.set(0, 0, 0);
+  hunterBody.position.set(0, 0, 0);
+  weaponPivot.rotation.set(0, 0, 0);
+  swordGroup.rotation.set(0, 0, 0);
+
+  if (hunter.action === 'idle') {
+    if (moving) {
+      const f = sprinting ? 14 : 9.5;
+      hLegL.rotation.x = Math.sin(t * f) * 0.65;
+      hLegR.rotation.x = -Math.sin(t * f) * 0.65;
+      hunterBody.position.y = Math.abs(Math.sin(t * f)) * 0.1;
+      hunterBody.rotation.x = sprinting ? 0.24 : 0.1;
+      // Sheathed shoulder carry angle
+      weaponPivot.rotation.set(-0.75, 0.35, -0.82);
+    } else {
+      hLegL.rotation.x *= 0.8; hLegR.rotation.x *= 0.8;
+      hunterBody.position.y = Math.sin(t * 2.4) * 0.035;
+      weaponPivot.rotation.set(-0.35, 0.15, -0.58);
+    }
+  } else if (hunter.action === 'charge') {
+    const shak = hunter.chargeTier === 3 ? Math.sin(t * 58) * 0.04 : 0;
+    hunterBody.rotation.x = -0.18 + shak;
+    hunterBody.position.y = -0.1;
+    weaponPivot.rotation.set(-2.35 + shak, 0.12, -0.22);
+    hLegL.rotation.x = -0.22; hLegR.rotation.x = 0.26;
+  } else if (hunter.action === 'attack') {
+    const p = clamp(hunter.actionTimer / hunter.actionDur, 0, 1);
+    const swing = p < 0.22 ? lerp(0, 1, p / 0.22) : lerp(1, 0, (p - 0.22) / 0.78);
+    const sweepT = sstep(0.14, 0.54, p);
+    if (hunter.comboStep === 1) {
+      // Wide horizontal cleave
+      weaponPivot.rotation.set(0.35, lerp(-1.8, 1.9, sweepT), -1.45);
+      hunterBody.rotation.y = lerp(-0.5, 0.55, sweepT);
+    } else {
+      // Iconic heavy overhead Greatblade slam
+      weaponPivot.rotation.set(lerp(-2.5, 1.55, sweepT), 0, -0.12);
+      hunterBody.rotation.x = lerp(-0.22, 0.38, sweepT) * (1 - p * 0.3);
+    }
+    hunterBody.position.y = -swing * 0.06;
+  } else if (hunter.action === 'tackle') {
+    hunterBody.rotation.set(0.38, -0.45, -0.15);
+    weaponPivot.rotation.set(-0.85, -0.5, -0.95);
+  } else if (hunter.action === 'dodge') {
+    const p = hunter.actionTimer / hunter.actionDur;
+    hunterBody.rotation.x = p * Math.PI * 2;
+    hunterBody.position.y = Math.sin(p * Math.PI) * 0.85;
+  } else if (hunter.action === 'hurt') {
+    hunterBody.rotation.x = -0.35;
+  } else if (hunter.action === 'heal') {
+    hunterBody.position.y = Math.sin(t * 6) * 0.04;
+    weaponPivot.rotation.set(-1.1, 0.3, -1.2);
+  }
+
+  // Flowing cape physics
+  for (let i = 0; i < capeSegments.length; i++) {
+    const flutter = Math.sin(t * (moving ? 11 : 4.2) - i * 1.1) * (moving ? 0.22 : 0.08);
+    capeSegments[i].rotation.x = (moving ? 0.55 : 0.16) + flutter + i * 0.08;
+  }
+
+  // Blade charge glow & orbiting ring
+  const cTier = hunter.action === 'charge' ? hunter.chargeTier : 0;
+  const targetGlow = cTier === 3 ? 3.8 : cTier === 2 ? 2.2 : cTier === 1 ? 1.1 : (hunter.swingActive ? 1.5 : 0.0);
+  bladeMat.emissiveIntensity = lerp(bladeMat.emissiveIntensity, targetGlow, Math.min(1, dt * 14));
+  hunterRuneMat.emissiveIntensity = 0.6 + bladeMat.emissiveIntensity * 1.1;
+  hunterBladeLight.position.copy(hunter.pos).add(new THREE.Vector3(0, 1.8, 0));
+  hunterBladeLight.intensity = bladeMat.emissiveIntensity * 4.5;
+  chargeRingMat.uniforms.uOpacity.value = lerp(chargeRingMat.uniforms.uOpacity.value, cTier > 0 ? 0.9 : 0, Math.min(1, dt * 12));
+  chargeRing.scale.setScalar(0.85 + cTier * 0.18 + Math.sin(t * 14) * 0.04);
+  chargeRingMat.uniforms.uColor.value.setHex(cTier === 3 ? 0xffe07a : cTier === 2 ? 0xff5a1e : 0xffa838);
+
+  // Contact AO follows Hunter
+  hunterAO.position.set(hunter.pos.x, Math.max(WATER_Y - 0.6, getTerrainHeight(hunter.pos.x, hunter.pos.z)) + 0.05, hunter.pos.z);
+
+  // Update 3D Slash Ribbon Trail
+  if (hunter.swingActive) {
+    bladeTipMarker.getWorldPosition(tmpTip);
+    bladeBaseMarker.getWorldPosition(tmpBase);
+    trailHistory.unshift({ tip: tmpTip.clone(), base: tmpBase.clone(), age: 0 });
+    if (trailHistory.length > TRAIL_SEGS) trailHistory.pop();
+  }
+  for (let i = trailHistory.length - 1; i >= 0; i--) {
+    trailHistory[i].age += dt;
+    if (trailHistory[i].age > 0.22) trailHistory.splice(i, 1);
+  }
+  const hasTrail = trailHistory.length >= 2;
+  trailMesh.visible = hasTrail;
+  if (hasTrail) {
+    const posA = trailGeo.attributes.position, colA = trailGeo.attributes.color;
+    const isBig = hunter.attackDmgMult >= 2.2;
+    for (let i = 0; i < TRAIL_SEGS; i++) {
+      const h = trailHistory[Math.min(i, trailHistory.length - 1)];
+      const fade = Math.max(0, 1 - h.age / 0.22) * (1 - i / TRAIL_SEGS);
+      posA.setXYZ(i * 2, h.tip.x, h.tip.y, h.tip.z);
+      posA.setXYZ(i * 2 + 1, h.base.x, h.base.y, h.base.z);
+      const r = (isBig ? 3.2 : 1.9) * fade;
+      const g = (isBig ? 1.8 : 1.1) * fade;
+      const b = (isBig ? 0.45 : 0.32) * fade;
+      colA.setXYZ(i * 2, r, g, b);
+      colA.setXYZ(i * 2 + 1, r * 0.28, g * 0.18, b * 0.12);
+    }
+    posA.needsUpdate = true; colA.needsUpdate = true;
+  }
+}
+
+function updateWyvern(dt) {
+  wyvern.enrageTarget = wyvern.enraged ? 1.0 : 0.0;
+  sharedUniforms.uEnrage.value = lerp(sharedUniforms.uEnrage.value, wyvern.enrageTarget, dt * 1.4);
+
+  const toHunter = new THREE.Vector3().subVectors(hunter.pos, wyvern.pos);
+  toHunter.y = 0;
+  const dist = toHunter.length();
+  const desiredYaw = Math.atan2(toHunter.x, toHunter.z);
+  const spdMult = wyvern.enraged ? 1.24 : 1.0;
+
+  let throatTarget = 0;
+  telegraphRing.material.opacity = lerp(telegraphRing.material.opacity, 0, Math.min(1, dt * 8));
+
+  wyvern.actionTimer += dt;
+  wyvern.flyHeight = Math.max(0, wyvern.flyHeight);
+
+  if (wyvern.action === 'dead') {
+    wyvern.flyHeight = lerp(wyvern.flyHeight, 0, dt * 4);
+    wyvRoot.rotation.z = lerp(wyvRoot.rotation.z, 1.38, dt * 2.5);
+    wyvRoot.position.y = lerp(wyvRoot.position.y, 1.05, dt * 2.5);
+    wyvern.pos.y = getTerrainHeight(wyvern.pos.x, wyvern.pos.z);
+    wyvGroup.position.copy(wyvern.pos);
+    return;
+  }
+
+  // On title screen: prowls majestically & breathes mist for cinematic showcase!
+  if (state.mode === 'title') {
+    const orbitT = state.elapsed * 0.16;
+    wyvern.pos.set(Math.sin(orbitT) * 7.5, getTerrainHeight(Math.sin(orbitT) * 7.5, -Math.cos(orbitT) * 4.5), -Math.cos(orbitT) * 4.5);
+    wyvern.yaw = orbitT + Math.PI / 2;
+    wyvern.flyHeight = 0.0;
+    wyvGroup.position.copy(wyvern.pos);
+    wyvGroup.rotation.y = wyvern.yaw;
+    animateWyvernPose(dt, 'prowl', 0);
+    return;
+  }
+
+  if (wyvern.action === 'prowl') {
+    wyvern.attackCD -= dt;
+    wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 2.6 * spdMult);
+    const fwd = new THREE.Vector3(Math.sin(wyvern.yaw), 0, Math.cos(wyvern.yaw));
+    const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    if (dist > 11.5) wyvern.pos.addScaledVector(fwd, 5.2 * spdMult * dt);
+    else if (dist < 6.2) wyvern.pos.addScaledVector(fwd, -2.5 * dt);
+    else wyvern.pos.addScaledVector(right, wyvern.strafeDir * 3.1 * spdMult * dt);
+
+    wyvern.stepTimer -= dt;
+    if (wyvern.stepTimer <= 0) {
+      wyvern.stepTimer = 0.65 / spdMult;
+      if (getTerrainHeight(wyvern.pos.x, wyvern.pos.z) < WATER_Y + 0.15) spawnWaterSplash(wyvern.pos.x, wyvern.pos.z, 6, 0.72);
+    }
+
+    if (wyvern.attackCD <= 0) {
+      // Pick contextual telegraphed attack!
+      wyvern.hitHunterThisAttack = false;
+      wyvern.actionTimer = 0;
+      const roll = Math.random();
+      if (dist > 14 && roll < 0.45) {
+        wyvern.action = 'diveSlam'; wyvern.actionDur = 2.65;
+        AudioSys.roar(false);
+      } else if (dist > 9 && roll < 0.72) {
+        wyvern.action = 'fireBreath'; wyvern.actionDur = 3.0; wyvern.breathTick = 0;
+        AudioSys.roar(false);
+      } else if (dist < 9.5 && roll < 0.42) {
+        wyvern.action = 'tailSweep'; wyvern.actionDur = 1.65;
+      } else if (roll < 0.74) {
+        wyvern.action = 'charge'; wyvern.actionDur = 1.85;
+        wyvern.chargeDir.copy(toHunter).normalize();
+      } else {
+        wyvern.action = 'bite'; wyvern.actionDur = 1.3;
+      }
+      wyvern.strafeDir = Math.random() < 0.5 ? -1 : 1;
+    }
+  } else if (wyvern.action === 'roar') {
+    wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 1.5);
+    throatTarget = 0.85;
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 0.7; }
+  } else if (wyvern.action === 'bite') {
+    const p = wyvern.actionTimer / wyvern.actionDur;
+    if (p < 0.42) wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 5.0);
+    if (p >= 0.42 && p < 0.65) {
+      wyvern.pos.addScaledVector(new THREE.Vector3(Math.sin(wyvern.yaw), 0, Math.cos(wyvern.yaw)), 15 * spdMult * dt);
+      const hp = new THREE.Vector3(); headPivot.getWorldPosition(hp);
+      if (!wyvern.hitHunterThisAttack && hp.distanceTo(hunter.pos) < 3.4) {
+        wyvern.hitHunterThisAttack = true;
+        damageHunter(wyvern.enraged ? 24 : 18, toHunter.normalize());
+      }
+    }
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.25 / spdMult; }
+  } else if (wyvern.action === 'tailSweep') {
+    const p = wyvern.actionTimer / wyvern.actionDur;
+    if (p > 0.35 && p < 0.8) {
+      wyvern.yaw += dt * 5.8 * spdMult;
+      const tailLen = wyvern.parts.tail.broken ? 6.2 : 8.8;
+      if (Math.random() < 0.6) {
+        const tp = new THREE.Vector3(); tailSegments[4].getWorldPosition(tp);
+        spawnParticle(tp, new THREE.Vector3(0, 1.5, 0), new THREE.Color(2.5, 0.9, 0.25), 0.7, 0.25, 0, true);
+      }
+      if (!wyvern.hitHunterThisAttack && dist < tailLen) {
+        wyvern.hitHunterThisAttack = true;
+        damageHunter(wyvern.enraged ? 26 : 20, toHunter.clone().normalize());
+        spawnWaterSplash(hunter.pos.x, hunter.pos.z, 10, 0.9);
+      }
+    }
+    if (p < 0.4) {
+      telegraphRing.position.set(wyvern.pos.x, Math.max(WATER_Y, getTerrainHeight(wyvern.pos.x, wyvern.pos.z)) + 0.16, wyvern.pos.z);
+      telegraphRing.scale.setScalar(wyvern.parts.tail.broken ? 6.2 : 8.8);
+      telegraphRing.material.opacity = 0.52;
+    }
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.35 / spdMult; }
+  } else if (wyvern.action === 'charge') {
+    const p = wyvern.actionTimer / wyvern.actionDur;
+    if (p < 0.34) {
+      wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 6);
+      wyvern.chargeDir.set(Math.sin(wyvern.yaw), 0, Math.cos(wyvern.yaw));
+      spawnParticle(wyvern.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), new THREE.Vector3((Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4), new THREE.Color(2.0, 1.1, 0.4), 0.45, 0.28, 8, true);
+    } else if (p < 0.88) {
+      wyvern.pos.addScaledVector(wyvern.chargeDir, 19.5 * spdMult * dt);
+      if (Math.random() < 0.55 && getTerrainHeight(wyvern.pos.x, wyvern.pos.z) < WATER_Y + 0.2) spawnWaterSplash(wyvern.pos.x, wyvern.pos.z, 4, 0.7);
+      if (!wyvern.hitHunterThisAttack && dist < 4.2) {
+        wyvern.hitHunterThisAttack = true;
+        damageHunter(wyvern.enraged ? 28 : 22, wyvern.chargeDir);
+      }
+    }
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.2 / spdMult; }
+  } else if (wyvern.action === 'diveSlam') {
+    const p = wyvern.actionTimer / wyvern.actionDur;
+    if (p < 0.38) {
+      // Soar high backlit by the golden sun (epic SSS wing showcase!)
+      wyvern.flyHeight = lerp(0, 11.5, sstep(0.0, 0.38, p));
+      wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 4);
+    } else if (p < 0.62) {
+      // Hover & track target with glowing ground warning ring
+      wyvern.pos.lerp(new THREE.Vector3(hunter.pos.x, wyvern.pos.y, hunter.pos.z), dt * 2.2);
+      telegraphRing.position.set(wyvern.pos.x, Math.max(WATER_Y, getTerrainHeight(wyvern.pos.x, wyvern.pos.z)) + 0.2, wyvern.pos.z);
+      telegraphRing.scale.setScalar(8.5);
+      telegraphRing.material.opacity = 0.78 * (0.6 + 0.4 * Math.sin(state.elapsed * 22));
+    } else if (p < 0.76) {
+      // Meteoric slam!
+      wyvern.flyHeight = lerp(11.5, 0, (p - 0.62) / 0.14);
+      if (wyvern.flyHeight <= 0.4 && !wyvern.hitHunterThisAttack) {
+        wyvern.hitHunterThisAttack = true;
+        AudioSys.slam();
+        state.shake = Math.min(1.0, state.shake + 0.85);
+        spawnWaterSplash(wyvern.pos.x, wyvern.pos.z, 28, 1.65);
+        spawnShockwave(wyvern.pos.x, wyvern.pos.z, new THREE.Color(3.0, 1.0, 0.25), 11.5, 0.72);
+        if (dist < 8.4) damageHunter(wyvern.enraged ? 34 : 26, toHunter.normalize());
+      }
+    } else {
+      wyvern.flyHeight = 0;
+    }
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.45 / spdMult; }
+  } else if (wyvern.action === 'fireBreath') {
+    const p = wyvern.actionTimer / wyvern.actionDur;
+    throatTarget = p < 0.88 ? 1.0 : 0.0;
+    if (p < 0.34) {
+      wyvern.yaw += angleDiff(wyvern.yaw, desiredYaw) * Math.min(1, dt * 4.5);
+    } else if (p < 0.86) {
+      // Sweeping incandescent plasma breath stream!
+      wyvern.yaw += dt * 0.92 * wyvern.strafeDir * spdMult;
+      const headW = new THREE.Vector3(); headPivot.getWorldPosition(headW);
+      const dir = new THREE.Vector3(Math.sin(wyvern.yaw), -0.14, Math.cos(wyvern.yaw)).normalize();
+      combatGlowLight.position.copy(headW).addScaledVector(dir, 5.5);
+      combatGlowLight.intensity = 10.5 + Math.sin(state.elapsed * 30) * 3;
+      wyvern.breathTick -= dt;
+      if (wyvern.breathTick <= 0) {
+        wyvern.breathTick = 0.048;
+        AudioSys.breath();
+        for (let k = 0; k < 2; k++) {
+          const jitter = new THREE.Vector3((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.16);
+          const v = dir.clone().add(jitter).normalize().multiplyScalar(22 + Math.random() * 6);
+          spawnParticle(headW.clone().addScaledVector(dir, 1.3), v, new THREE.Color(1.95, 0.62 + Math.random() * 0.35, 0.12), 1.35 + Math.random() * 0.85, 0.56, 0.4, true);
+        }
+        // Check hit along cone
+        const hRel = hunter.pos.clone().sub(headW); hRel.y = 0;
+        const proj = hRel.dot(new THREE.Vector3(dir.x, 0, dir.z).normalize());
+        const perp = hRel.lengthSq() - proj * proj;
+        if (proj > 1.0 && proj < 18.5 && perp < 4.5 && !wyvern.hitHunterThisAttack) {
+          wyvern.hitHunterThisAttack = true;
+          damageHunter(wyvern.enraged ? 28 : 22, new THREE.Vector3(dir.x, 0, dir.z).normalize());
+        }
+      }
+    }
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.45 / spdMult; }
+  } else if (wyvern.action === 'topple') {
+    if (wyvern.actionTimer >= wyvern.actionDur) { wyvern.action = 'prowl'; wyvern.attackCD = 1.0; }
+  }
+
+  sharedUniforms.uThroatGlow.value = lerp(sharedUniforms.uThroatGlow.value, throatTarget, dt * 8);
+  throatSac.material.opacity = sharedUniforms.uThroatGlow.value * 0.92;
+  throatSac.scale.setScalar(0.85 + sharedUniforms.uThroatGlow.value * 0.55 + Math.sin(state.elapsed * 22) * 0.08);
+  if (wyvern.action !== 'fireBreath') combatGlowLight.intensity = lerp(combatGlowLight.intensity, sharedUniforms.uThroatGlow.value * 12, dt * 8);
+
+  clampToArena(wyvern.pos, 3.2);
+  wyvGroup.position.copy(wyvern.pos);
+  wyvGroup.rotation.y = wyvern.yaw;
+  animateWyvernPose(dt, wyvern.action, wyvern.actionTimer / Math.max(0.01, wyvern.actionDur));
+}
+
+function animateWyvernPose(dt, action, p) {
+  const t = state.elapsed;
+  const targetY = 3.1 + wyvern.flyHeight + (action === 'topple' ? -1.75 : Math.sin(t * 2.6) * 0.14);
+  wyvRoot.position.y = lerp(wyvRoot.position.y, targetY, Math.min(1, dt * 9));
+  wyvRoot.rotation.z = lerp(wyvRoot.rotation.z, action === 'topple' ? 1.15 : 0, Math.min(1, dt * 6));
+  wyvRoot.rotation.x = lerp(wyvRoot.rotation.x, action === 'diveSlam' && p > 0.6 ? 0.55 : action === 'roar' ? -0.35 : action === 'fireBreath' ? -0.2 : 0, Math.min(1, dt * 6));
+
+  // Powerful flapping wings when airborne, dramatic folded sweep when prowling
+  const flapSpd = wyvern.flyHeight > 0.5 ? 6.8 : 2.1;
+  const flapAmp = wyvern.flyHeight > 0.5 ? 0.62 : action === 'roar' ? 0.45 : 0.16;
+  const baseWing = action === 'roar' ? 0.42 : wyvern.flyHeight > 0.5 ? 0.15 : 0.28;
+  const flap = Math.sin(t * flapSpd) * flapAmp;
+  wingL.pivot.rotation.z = -(baseWing + flap);
+  wingR.pivot.rotation.z = (baseWing + flap);
+  wingL.outerPivot.rotation.z = -0.22 - Math.cos(t * flapSpd) * flapAmp * 0.55;
+  wingR.outerPivot.rotation.z = 0.22 + Math.cos(t * flapSpd) * flapAmp * 0.55;
+
+  // Legs
+  const walkF = action === 'prowl' ? 4.2 : action === 'charge' ? 11.0 : 1.8;
+  wyvLegL.rotation.x = Math.sin(t * walkF) * (action === 'topple' ? 0.8 : 0.36);
+  wyvLegR.rotation.x = -Math.sin(t * walkF) * (action === 'topple' ? 0.8 : 0.36);
+
+  // Neck & Jaw
+  neckPivot.rotation.x = action === 'roar' ? -0.52 : action === 'fireBreath' ? -0.25 : action === 'bite' ? 0.25 : Math.sin(t * 2.2) * 0.08;
+  jawPivot.rotation.x = (action === 'roar' || action === 'fireBreath' || action === 'bite') ? 0.58 : 0.08 + Math.sin(t * 2.6) * 0.04;
+
+  // Whipping 6-segment tail sine chain
+  const tailFreq = action === 'tailSweep' ? 10 : 2.4;
+  const tailAmp = action === 'tailSweep' ? 0.28 : 0.14;
+  for (let i = 0; i < tailSegments.length; i++) {
+    tailSegments[i].rotation.y = Math.sin(t * tailFreq - i * 0.65) * tailAmp;
+    tailSegments[i].rotation.x = 0.04 + Math.cos(t * 1.8 - i * 0.4) * 0.04;
+  }
+
+  // Contact AO dynamically softens & widens when Wyvern flies high!
+  const hScale = 1 + wyvern.flyHeight * 0.085;
+  wyvAO.position.set(wyvern.pos.x, Math.max(WATER_Y - 0.6, getTerrainHeight(wyvern.pos.x, wyvern.pos.z)) + 0.06, wyvern.pos.z);
+  wyvAO.scale.setScalar(hScale);
+  wyvAO.material.opacity = clamp(0.68 - wyvern.flyHeight * 0.038, 0.16, 0.68);
+}
+
+function updateCamera(dt) {
+  if (state.mode === 'title') {
+    const a = state.elapsed * 0.13 + 0.65;
+    camera.position.set(Math.sin(a) * 23, 6.2 + Math.sin(state.elapsed * 0.22) * 1.2, Math.cos(a) * 23);
+    camera.lookAt(0, 3.0, -2.5);
+    return;
+  }
+
+  if (state.lockedOn && wyvern.action !== 'dead') {
+    const toW = new THREE.Vector3().subVectors(wyvern.pos, hunter.pos);
+    const idealYaw = Math.atan2(-toW.x, -toW.z);
+    state.camYaw += angleDiff(state.camYaw, idealYaw) * Math.min(1, dt * 4.2);
+  }
+
+  const dist = state.camDist;
+  const cx = hunter.pos.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * dist;
+  const cz = hunter.pos.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * dist;
+  const cy = Math.max(getTerrainHeight(cx, cz) + 1.6, hunter.pos.y + 2.3 + Math.sin(state.camPitch) * dist);
+
+  const shakeAmt = state.shake * 0.55;
+  const sx = (Math.random() - 0.5) * shakeAmt;
+  const sy = (Math.random() - 0.5) * shakeAmt;
+  camera.position.lerp(new THREE.Vector3(cx + sx, cy + sy, cz), Math.min(1, dt * 11));
+  state.shake = Math.max(0, state.shake - dt * 2.8);
+
+  const target = hunter.pos.clone().add(new THREE.Vector3(0, 1.9, 0));
+  if (state.lockedOn && wyvern.action !== 'dead') {
+    const wyvMid = wyvern.pos.clone().add(new THREE.Vector3(0, 2.8 + wyvern.flyHeight * 0.35, 0));
+    target.lerp(wyvMid, 0.36);
+  }
+  camera.lookAt(target);
+
+  // Project lock-on reticle onto Wyvern torso
+  if (state.lockedOn && state.mode === 'playing' && wyvern.action !== 'dead') {
+    const lp = new THREE.Vector3(); wyvTorso.getWorldPosition(lp);
+    lp.project(camera);
+    if (lp.z < 1) {
+      ui.reticle.classList.add('active');
+      ui.reticle.style.left = `${(lp.x * 0.5 + 0.5) * window.innerWidth}px`;
+      ui.reticle.style.top = `${(-lp.y * 0.5 + 0.5) * window.innerHeight}px`;
+    } else ui.reticle.classList.remove('active');
+  } else ui.reticle.classList.remove('active');
+}
+
+function updateVFX(dt) {
+  // Floating embers drift & rise smoothly
+  const ep = emberGeo.attributes.position;
+  const t = state.elapsed;
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    let x = ep.getX(i), y = ep.getY(i), z = ep.getZ(i);
+    const phase = emberSeed[i * 2], spd = emberSeed[i * 2 + 1];
+    x += Math.sin(t * 0.6 + phase) * dt * 0.75;
+    z += Math.cos(t * 0.5 + phase) * dt * 0.65;
+    y += dt * spd * (0.9 + sharedUniforms.uEnrage.value * 0.7);
+    if (y > 22) { y = 0.4; }
+    ep.setXYZ(i, x, y, z);
+  }
+  ep.needsUpdate = true;
+
+  // Flicker amber crystal point lights
+  for (const cl of crystalLights) {
+    cl.light.intensity = 6.8 + Math.sin(t * 3.8 + cl.phase) * 1.4;
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      scene.remove(p.mesh); p.mesh.material.dispose(); particles.splice(i, 1);
+      continue;
+    }
+    p.vel.y -= p.gravity * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    const ratio = p.life / p.maxLife;
+    p.mesh.material.opacity = ratio;
+    p.mesh.scale.setScalar(p.size * (0.55 + ratio * 0.75));
+  }
+
+  // Shockwaves
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const s = shockwaves[i];
+    s.age += dt;
+    const p = s.age / s.dur;
+    if (p >= 1) {
+      scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.material.dispose(); shockwaves.splice(i, 1);
+      continue;
+    }
+    s.mesh.scale.setScalar(lerp(0.5, s.maxRadius, 1 - Math.pow(1 - p, 2.4)));
+    s.mesh.material.opacity = (1 - p) * 0.88;
+  }
+
+  // Follow directional shadow camera between Hunter & Wyvern for ultra-crisp soft shadows
+  const focus = new THREE.Vector3().lerpVectors(hunter.pos, wyvern.pos, 0.45);
+  sunLight.target.position.copy(focus);
+  sunLight.position.copy(focus).addScaledVector(SUN_DIR, 68);
+  sunLight.target.updateMatrixWorld();
+
+  // Subtle fog shift during Enrage
+  const enr = sharedUniforms.uEnrage.value;
+  fog.color.setRGB(lerp(0.20, 0.26, enr), lerp(0.17, 0.11, enr), lerp(0.22, 0.13, enr));
+  sharedUniforms.uFogColor.value.copy(fog.color);
+}
+
+function updateHUD(dt) {
+  hunter.hpTrail = lerp(hunter.hpTrail, hunter.hp, Math.min(1, dt * 3.5));
+  wyvern.hpTrail = lerp(wyvern.hpTrail, wyvern.hp, Math.min(1, dt * 2.8));
+
+  const hpPct = (hunter.hp / hunter.maxHp) * 100;
+  ui.hpFill.style.width = `${hpPct}%`;
+  ui.hpTrail.style.width = `${(hunter.hpTrail / hunter.maxHp) * 100}%`;
+  ui.hpFill.classList.toggle('low', hpPct < 30);
+  ui.hpText.textContent = `${Math.round(hunter.hp)} / ${hunter.maxHp}`;
+  ui.stFill.style.width = `${(hunter.stamina / hunter.maxStamina) * 100}%`;
+  ui.potCount.textContent = hunter.potions;
+  ui.potBadge.classList.toggle('empty', hunter.potions <= 0);
+
+  const bPct = (wyvern.hp / wyvern.maxHp) * 100;
+  ui.bossFill.style.width = `${bPct}%`;
+  ui.bossTrail.style.width = `${(wyvern.hpTrail / wyvern.maxHp) * 100}%`;
+  ui.timer.textContent = formatTime(state.elapsed);
+
+  const charging = hunter.action === 'charge';
+  ui.chargePips.classList.toggle('active', charging);
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById(`cpip-${i}`);
+    el.className = 'cpip' + (charging && hunter.chargeTier >= i ? ` c${i}` : '');
+  }
+}
+
+// =============================================================================
+// 17. PLANAR REFLECTION PASS & MAIN RENDER LOOP
+// =============================================================================
+const tmpDir = new THREE.Vector3();
+const tmpTarget = new THREE.Vector3();
+
+function renderPlanarReflection() {
+  if (!FX.reflect) return;
+  const mirrorY = 2.0 * WATER_Y;
+
+  reflectCam.fov = camera.fov;
+  reflectCam.aspect = camera.aspect;
+  reflectCam.near = camera.near;
+  reflectCam.far = camera.far;
+  reflectCam.position.set(camera.position.x, mirrorY - camera.position.y, camera.position.z);
+
+  camera.getWorldDirection(tmpDir);
+  tmpTarget.copy(camera.position).add(tmpDir);
+  tmpTarget.y = mirrorY - tmpTarget.y;
+
+  reflectCam.up.set(0, Math.abs(tmpDir.y) > 0.99 ? 0 : 1, Math.abs(tmpDir.y) > 0.99 ? 1 : 0);
+  reflectCam.lookAt(tmpTarget);
+  reflectCam.updateProjectionMatrix();
+  reflectCam.updateMatrixWorld();
+
+  reflectMatrix.multiplyMatrices(reflectCam.projectionMatrix, reflectCam.matrixWorldInverse);
+
+  const prevTarget = renderer.getRenderTarget();
+  const prevShadowAuto = renderer.shadowMap.autoUpdate;
+  waterMesh.visible = false;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.clippingPlanes = [waterClipPlane];
+
+  renderer.setRenderTarget(reflectRT);
+  renderer.clear();
+  renderer.render(scene, reflectCam);
+
+  renderer.clippingPlanes = [];
+  renderer.shadowMap.autoUpdate = prevShadowAuto;
+  renderer.setRenderTarget(prevTarget);
+  waterMesh.visible = true;
+}
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+});
+
+let lastTime = performance.now();
+let fpsFrames = 0, fpsTimer = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.05, (now - lastTime) * 0.001);
+  lastTime = now;
+
+  fpsFrames++; fpsTimer += rawDt;
+  if (fpsTimer >= 0.5) {
+    ui.fps.textContent = `${Math.round(fpsFrames / fpsTimer)} FPS`;
+    fpsFrames = 0; fpsTimer = 0;
+  }
+
+  let dt = rawDt;
+  if (state.hitstop > 0) {
+    state.hitstop -= rawDt;
+    dt = rawDt * 0.08;
+  } else if (state.slowmoTimer > 0) {
+    state.slowmoTimer -= rawDt;
+    dt = rawDt * 0.42;
+  }
+
+  state.elapsed += dt;
+  sharedUniforms.uTime.value = state.elapsed;
+
+  if (state.mode === 'playing' || state.mode === 'title') {
+    updateHunter(dt);
+    updateWyvern(dt);
+  }
+  updateVFX(dt);
+  updateCamera(rawDt);
+  updateHUD(rawDt);
+
+  renderPlanarReflection();
+  composer.render();
+}
+
+// Initial placement
+hunter.pos.set(0, getTerrainHeight(0, 14), 14);
+wyvern.pos.set(0, getTerrainHeight(0, -10), -10);
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
